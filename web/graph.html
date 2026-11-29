@@ -35,12 +35,13 @@
   <button id="prev" aria-label="前の日">◀</button>
   <select id="day"></select>
   <button id="next" aria-label="次の日">▶</button>
-  <label class="chk"><input type="checkbox" id="dev" checked>平均からの差で見る</label>
+  <label class="chk"><input type="checkbox" id="dev" checked>平年値との差で見る</label>
 </div>
 <div class="legend">
   <span><i style="background:var(--home)"></i>自宅（1分値）</span>
   <span><i style="background:var(--naha)"></i>那覇（10分値）</span>
   <span><i style="background:var(--ito)"></i>糸数（10分値）</span>
+  <span><i style="background:var(--grid);height:10px;border-radius:2px"></i>平年の日最低〜日最高（気温）</span>
 </div>
 <div id="msg" class="note"></div>
 
@@ -50,9 +51,12 @@
 <div id="tip">グラフをなぞると値が表示されます。</div>
 
 <p class="note">
-  自宅の値は観測地点の気圧（海面更正なし）で、設置高さも那覇（観測所）と異なるため、気圧は「平均からの差」で変化を比べるのが適切です。
-  糸数には気圧の観測がありません。自宅の温度は本体の発熱・日射の影響を受けるため、参考値です。<br>
-  出典: 気象庁ホームページ（アメダス 那覇・糸数）。このページの気象庁データは加工して表示しています。<br>
+  <b>「平年値との差」の基準</b>（気象庁・1991〜2020年の平年値）:
+  気温は、那覇・糸数それぞれ<b>その日の平年値（日平均）</b>。自宅には平年値がないため、<b>那覇と糸数の平年値の平均</b>を基準にしています（代用）。
+  湿度・気圧は日ごとの平年値がないため、<b>那覇の月平均（11月なら11月の値）</b>を基準にします（糸数には湿度・気圧の平年値・観測がなく、線を出していません）。
+  平年値は1日の平均なので、<b>昼はプラス側、夜明けはマイナス側へと、日変化の分だけ上下します</b>。灰色の帯は、平年の日最低〜日最高（那覇・糸数の平均）の範囲です。<br>
+  自宅の気圧は観測地点の値（海面更正なし）で、設置高さも那覇（観測所）と違うため、一定のずれがあります。自宅の温度は本体の発熱・日射の影響を受けるため、参考値です。<br>
+  出典: 気象庁ホームページ（アメダス 那覇・糸数、平年値）。このページの気象庁データは加工して表示しています。<br>
   <a href="./">BLE受信ページへ</a> ／ <a href="https://github.com/masauehr/m5_mini_weather">GitHub</a>
 </p>
 
@@ -64,24 +68,52 @@ const $ = id => document.getElementById(id);
 let cur = null; // 表示中の日のデータ
 let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
-// 系列を [{x:秒, y:値}] にする。平均からの差モードでは日平均を引く
+let normals = null; // 平年値（data/normals.json）
+
+// 平年値（基準）を返す。無ければ null
+function baseline(name, key, date) {
+  if (!normals) return null;
+  const st = normals.stations, md = date.slice(5), mo = String(Number(date.slice(5, 7)));
+  if (key === "temp") {
+    const v = n => (st[n] && st[n].daily[md]) ? st[n].daily[md][0] : null;
+    if (name === "自宅") { const a = [v("那覇"), v("糸数")].filter(x => x !== null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+    return v(name);
+  }
+  if (name === "糸数") return null; // 湿度・気圧は那覇のみ
+  const m = st["那覇"] && st["那覇"].monthly;
+  return m && m[key] ? (m[key][mo] ?? null) : null;
+}
+
+// 気温の平年の日最低〜日最高（那覇・糸数の平均）。dev=true なら平均値からの差
+function tempBand(date, dev) {
+  if (!normals) return null;
+  const md = date.slice(5), r = ["那覇", "糸数"].map(n => normals.stations[n] && normals.stations[n].daily[md]).filter(Boolean);
+  if (!r.length) return null;
+  const avg = i => r.reduce((a, x) => a + x[i], 0) / r.length;
+  const mean = avg(0), hi = avg(1), lo = avg(2);
+  return dev ? { lo: lo - mean, hi: hi - mean } : { lo, hi };
+}
+
+// 系列を [{x:秒, y:値}] にする。差モードでは各系列の平年値を引く（平年値が無い系列は出さない）
 function series(day, key, dev) {
   const out = [];
   const add = (name, s) => {
     if (!s) return;
     let pts = s.t.map((t, i) => ({ x: t, y: s[key][i] }));
-    const vals = pts.filter(p => p.y !== null).map(p => p.y);
-    if (!vals.length) return;
-    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-    if (dev) pts = pts.map(p => ({ x: p.x, y: p.y === null ? null : p.y - mean }));
-    out.push({ name, pts, mean });
+    if (!pts.some(p => p.y !== null)) return;
+    if (dev) {
+      const b = baseline(name, key, day.date);
+      if (b === null) return;
+      pts = pts.map(p => ({ x: p.x, y: p.y === null ? null : p.y - b }));
+    }
+    out.push({ name, pts });
   };
   add("自宅", day.home);
   for (const n of Object.keys(day.amedas)) add(n, day.amedas[n]);
   return out;
 }
 
-function draw(canvas, ss, dev, unit, bands) {
+function draw(canvas, ss, dev, unit, bands, range) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
@@ -89,6 +121,7 @@ function draw(canvas, ss, dev, unit, bands) {
   let lo = Infinity, hi = -Infinity;
   ss.forEach(s => s.pts.forEach(p => { if (p.y !== null) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
   if (!isFinite(lo)) { g.fillStyle = cssVar("--sub"); g.fillText("データなし", L, h / 2); return; }
+  if (range) { lo = Math.min(lo, range.lo); hi = Math.max(hi, range.hi); }
   if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
   const X = x => L + (w - L - R) * x / 86400, Y = y => T + (h - T - B) * (1 - (y - lo) / (hi - lo));
@@ -107,6 +140,9 @@ function draw(canvas, ss, dev, unit, bands) {
     g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
     g.textAlign = hh === 24 ? "right" : "center";
     g.fillText(hh + "時", x, h - 6);
+  }
+  if (range) { // 平年の日最低〜日最高（灰色の帯）
+    g.globalAlpha = 0.55; g.fillStyle = cssVar("--grid"); g.fillRect(L, Y(range.hi), w - L - R, Y(range.lo) - Y(range.hi)); g.globalAlpha = 1;
   }
   (bands || []).forEach(b => { // 注記の帯（屋外など）。折れ線の下に薄く描く
     const x0 = X(b.s), x1 = X(b.e);
@@ -135,13 +171,13 @@ function bandsOf(date) {
 function render() {
   if (!cur) return;
   const dev = $("dev").checked;
-  $("u1").textContent = dev ? "℃（日平均との差）" : "℃";
-  $("u2").textContent = dev ? "%（日平均との差）" : "%";
-  $("u3").textContent = dev ? "hPa（日平均との差・那覇のみ）" : "hPa（那覇のみ）";
+  $("u1").textContent = dev ? "℃（平年値との差）" : "℃";
+  $("u2").textContent = dev ? "%（那覇の月平年値との差）" : "%";
+  $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : "hPa（那覇のみ）";
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
   $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date));
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null);
   });
 }
 
@@ -169,6 +205,7 @@ async function init() {
   let idx;
   try { idx = await (await fetch("data/index.json", { cache: "no-cache" })).json(); }
   catch (e) { $("msg").textContent = "公開データがまだありません。"; return; }
+  try { normals = await (await fetch("data/normals.json")).json(); } catch (e) { normals = null; }
   try { notes = await (await fetch("data/notes.json", { cache: "no-cache" })).json(); } catch (e) { notes = []; }
   const days = idx.days.slice().sort();
   if (!days.length) { $("msg").textContent = "公開データがまだありません。"; return; }
