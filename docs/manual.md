@@ -10,6 +10,7 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - スマホ: iPhone 15 Pro。BLE（NimBLE）で現在値通知＋日単位ログ取得。受信は Bluefy で `web/index.html` を開く（Web BluetoothはHTTPS必須。GitHub Pages配信: https://masauehr.github.io/m5_mini_weather/web/）。Wi-Fiは起動時のNTPのみ。
 - **公開グラフ**: `web/graph.html`（GitHub Pages: <https://masauehr.github.io/m5_mini_weather/web/graph.html>）。自宅の気温・湿度・気圧を気象庁アメダス 那覇・糸数と比較。データは `python analysis/publish_web.py <CSVディレクトリ> --days YYYYMMDD ...` で `web/data/` に生成してコミットする。**公開リポジトリなので、固定観測（自宅）の日だけを明示して載せる。持ち歩き試験の日は載せない**。公開範囲は沖縄本島南部の地域まで（住所・座標・設置標高は載せない）。気象庁データは加工して表示し、出典を明記。
 - **自動更新**: launchd `com.masahiro.m5_mini_weather_publish`（1時間ごと・毎時7分）が `analysis/auto_publish.py` を実行し、BLEで当日分を取り込み→`web/data/`だけcommit・push。取り込み中は測定が十数秒止まる（欠測1件。1日最大24件）。iPhoneのBluefyを開いたままだと繋がらない。**持ち歩き試験の前に `data/fixed/PAUSE` を作って停止**（削除で再開）。CoreS3が見つからない時は何も公開せず次回に回す。ログ `data/auto_publish.log`。停止は `launchctl bootout gui/$(id -u)/com.masahiro.m5_mini_weather_publish`。
+- **公開グラフの注記**: `web/data/notes.json`（`{date,start,end,label}` の配列）に書くと、その時間帯に帯が表示される（例: 屋外 2026-11-29 17:15〜17:40）。自動更新は `web/data/` ごとcommitするので、編集後は次の更新で一緒にpushされる。
 - **ENV IIIの精度**: SHT30は温度 標準±0.2℃・最大±0.4℃（0〜65℃）、湿度 標準±2%RH、QMP6988は気圧 絶対±1hPa。本ファームのライブラリ既定は気圧Standardモードで、相対精度の公称値（±3.9Pa）はUltra High時のみ。詳細・出典は `docs/sensor_accuracy.md`。自己加熱は本体を約10cm離して差が約+2.0℃→+1.0℃（2026-11-29）。
 - 気象庁比較: AMeDASの過去データは約1週間強しか取得できないため、実測は期間内に `analysis/compare_jma.py` で取得・キャッシュする。地点IDと標高は引数で渡しリポジトリに書かない。
 - **運用形態: 最初は移動式（持ち歩き）**。注意（体温・自己加熱・日向・雨天不可）と課題（記録間隔の切替・マーク機能）は `docs/portable.md`。固定設置は将来。
@@ -56,3 +57,4 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - 2026-11-29: 公開グラフ `web/graph.html` と `analysis/publish_web.py` を追加（自宅1分値と那覇・糸数アメダスの重ね表示。ダミーで表示確認、実測の公開は24時間試験の後）。
 - 2026-11-29: 試験中から公開グラフの運用を開始し、3時間ごとの自動更新（launchd・BLE取り込み→push）を設定し、同日中に1時間ごとへ変更。launchd経由でもBLE・pushが動くことを確認。
 - 2026-11-29: ENV IIIの精度をメーカー資料（Sensirion v7・QST Rev C・M5Stack公式）で調査し `docs/sensor_accuracy.md` に記載。自己加熱の切り分け実験（約10cm離す・温度計と並置）を開始。
+- 2026-11-29: 屋外への持ち出し（17:15〜17:40）を試験。公開グラフに注記の帯（notes.json）を追加。屋外のENV IIIは18.6℃で気象庁の那覇19.0〜19.1℃・糸数16.7〜16.8℃の間。屋外のデータもそのまま公開グラフに載せる（本人了承）。

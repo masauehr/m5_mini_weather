@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ミニ気象観測 グラフ</title>
 <style>
-  :root { --bg:#fff; --fg:#1d2430; --sub:#6b7280; --grid:#e5e7eb; --card:#f8fafc; --home:#d9480f; --naha:#1c6fb8; --ito:#7a4cb0; }
+  :root { --bg:#fff; --fg:#1d2430; --sub:#6b7280; --grid:#e5e7eb; --card:#f8fafc; --home:#d9480f; --naha:#1c6fb8; --ito:#7a4cb0; --band:#f0a020; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#12161c; --fg:#e6e9ee; --sub:#9aa3b0; --grid:#2a313b; --card:#181e26; --home:#ff8a4c; --naha:#5aa9f0; --ito:#b79bea; }
+    :root { --bg:#12161c; --fg:#e6e9ee; --sub:#9aa3b0; --grid:#2a313b; --card:#181e26; --home:#ff8a4c; --naha:#5aa9f0; --ito:#b79bea; --band:#f0b040; }
   }
   * { box-sizing:border-box; }
   body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.6 -apple-system,"Hiragino Sans",sans-serif; max-width:860px; margin-inline:auto; }
@@ -62,6 +62,7 @@ const COLORS = { home:"--home", 那覇:"--naha", 糸数:"--ito" };
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const $ = id => document.getElementById(id);
 let cur = null; // 表示中の日のデータ
+let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
 // 系列を [{x:秒, y:値}] にする。平均からの差モードでは日平均を引く
 function series(day, key, dev) {
@@ -80,7 +81,7 @@ function series(day, key, dev) {
   return out;
 }
 
-function draw(canvas, ss, dev, unit) {
+function draw(canvas, ss, dev, unit, bands) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
@@ -107,6 +108,12 @@ function draw(canvas, ss, dev, unit) {
     g.textAlign = hh === 24 ? "right" : "center";
     g.fillText(hh + "時", x, h - 6);
   }
+  (bands || []).forEach(b => { // 注記の帯（屋外など）。折れ線の下に薄く描く
+    const x0 = X(b.s), x1 = X(b.e);
+    g.globalAlpha = 0.16; g.fillStyle = cssVar("--band"); g.fillRect(x0, T, Math.max(2, x1 - x0), h - T - B);
+    g.globalAlpha = 1; g.fillStyle = cssVar("--sub"); g.font = "11px sans-serif"; g.textAlign = "left";
+    g.fillText(b.label, x0 + 3, T + 11);
+  });
   ss.forEach(s => { // 折れ線（欠測で途切れさせる）
     g.strokeStyle = cssVar(COLORS[s.name] || "--home"); g.lineWidth = s.name === "自宅" ? 1.4 : 1.8;
     g.beginPath(); let pen = false;
@@ -119,6 +126,12 @@ function draw(canvas, ss, dev, unit) {
   canvas._geo = { L, R, w, X };
 }
 
+// その日の注記を「0時からの秒」の帯にする
+function bandsOf(date) {
+  const sec = t => { const [h, m] = t.split(":").map(Number); return h * 3600 + m * 60; };
+  return notes.filter(n => n.date === date).map(n => ({ s: sec(n.start), e: sec(n.end), label: n.label }));
+}
+
 function render() {
   if (!cur) return;
   const dev = $("dev").checked;
@@ -128,7 +141,7 @@ function render() {
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
   $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "");
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date));
   });
 }
 
@@ -156,6 +169,7 @@ async function init() {
   let idx;
   try { idx = await (await fetch("data/index.json", { cache: "no-cache" })).json(); }
   catch (e) { $("msg").textContent = "公開データがまだありません。"; return; }
+  try { notes = await (await fetch("data/notes.json", { cache: "no-cache" })).json(); } catch (e) { notes = []; }
   const days = idx.days.slice().sort();
   if (!days.length) { $("msg").textContent = "公開データがまだありません。"; return; }
   const sel = $("day");
