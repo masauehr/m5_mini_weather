@@ -9,6 +9,7 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - **SDカードはFAT32のみ**。128GBのSDXCは出荷時NTFS/exFATで `SD:NG` になるため、Macで `diskutil eraseDisk FAT32 <名前> MBR <diskN>` で初期化する（中身は消える）。抜き差しは本体の電源を切ってから、Macでは取り出し（⏏）してから。
 - スマホ: iPhone 15 Pro。BLE（NimBLE）で現在値通知＋日単位ログ取得。受信は Bluefy で `web/index.html` を開く（Web BluetoothはHTTPS必須。GitHub Pages配信: https://masauehr.github.io/m5_mini_weather/web/）。Wi-Fiは起動時のNTPのみ。
 - **公開グラフ**: `web/graph.html`（GitHub Pages: <https://masauehr.github.io/m5_mini_weather/web/graph.html>）。自宅の気温・湿度・気圧を気象庁アメダス 那覇・糸数と比較。データは `python analysis/publish_web.py <CSVディレクトリ> --days YYYYMMDD ...` で `web/data/` に生成してコミットする。**公開リポジトリなので、固定観測（自宅）の日だけを明示して載せる。持ち歩き試験の日は載せない**。公開範囲は沖縄本島南部の地域まで（住所・座標・設置標高は載せない）。気象庁データは加工して表示し、出典を明記。
+- **自動更新**: launchd `com.masahiro.m5_mini_weather_publish`（3時間ごと・0/3/6…21時の7分）が `analysis/auto_publish.py` を実行し、BLEで当日分を取り込み→`web/data/`だけcommit・push。取り込み中は測定が十数秒止まる（欠測1件）。iPhoneのBluefyを開いたままだと繋がらない。**持ち歩き試験の前に `data/fixed/PAUSE` を作って停止**（削除で再開）。CoreS3が見つからない時は何も公開せず次回に回す。ログ `data/auto_publish.log`。停止は `launchctl bootout gui/$(id -u)/com.masahiro.m5_mini_weather_publish`。
 - 気象庁比較: AMeDASの過去データは約1週間強しか取得できないため、実測は期間内に `analysis/compare_jma.py` で取得・キャッシュする。地点IDと標高は引数で渡しリポジトリに書かない。
 - **運用形態: 最初は移動式（持ち歩き）**。注意（体温・自己加熱・日向・雨天不可）と課題（記録間隔の切替・マーク機能）は `docs/portable.md`。固定設置は将来。
 - 百葉箱（将来の固定設置用）: IIJ「MITSUHA DIY 簡易百葉箱」（記事＋製作ガイドPDF）に準拠。長鉢5・6号と鉢皿5・6号の二重筒＋ステンレスボルト、約1,700円（2021年）。ポール固定を基本（スタンド版は風で倒れるため風のない場所のみ）。ENV IIIは内筒内のポールに固定し、ケーブルは下皿との隙間から屋内へ。
@@ -52,3 +53,4 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - 2026-11-29: CoreS3到着。書き込み・センサー・SD・BLEを実機確認。実機で時刻のバグ2件を修正（RTC有効時にUTCのまま+09:00と記録／NTP完了判定の誤り）し、起動のたびにNTP同期へ変更。SDのFAT32必須を記録。24時間試験を開始。
 - 2026-11-29: iPhone（Bluefy）で `web/index.html` から現在値表示と日単位ログ取得（11行）を確認。電池0%表示の原因は電源スイッチ未投入。
 - 2026-11-29: 公開グラフ `web/graph.html` と `analysis/publish_web.py` を追加（自宅1分値と那覇・糸数アメダスの重ね表示。ダミーで表示確認、実測の公開は24時間試験の後）。
+- 2026-11-29: 試験中から公開グラフの運用を開始し、3時間ごとの自動更新（launchd・BLE取り込み→push）を設定。launchd経由でもBLE・pushが動くことを確認。
