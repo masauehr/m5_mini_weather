@@ -38,15 +38,15 @@
   <button id="prev" aria-label="前の日">◀</button>
   <select id="day"></select>
   <button id="next" aria-label="次の日">▶</button>
-  <div class="seg" id="mode" style="margin:0" role="group" aria-label="表示方法"><button data-d="0" class="on">平年値と重ねる</button><button data-d="1">平年値との差</button></div>
+  <div class="seg" id="mode" style="margin:0" role="group" aria-label="表示方法"><button data-d="0" class="on">平年値と重ねる</button><button data-d="1">平年値との差</button><button data-d="2">平年値なし</button></div>
 </div>
 <div class="seg" id="zoom" role="group" aria-label="表示範囲"></div>
 <div class="legend">
   <span><i style="background:var(--home)"></i>自宅（1分値）</span>
   <span><i style="background:var(--naha)"></i>那覇（10分値）</span>
   <span><i style="background:var(--ito)"></i>糸数（10分値）</span>
-  <span><i style="background:transparent;border-top:2px dashed var(--sub);height:0"></i>平年値（点線）</span>
-  <span><i style="background:var(--grid);height:10px;border-radius:2px"></i>平年の日最低〜日最高（気温）</span>
+  <span id="lg_line"><i style="background:transparent;border-top:2px dashed var(--sub);height:0"></i>平年値（点線）</span>
+  <span id="lg_band"><i style="background:var(--grid);height:10px;border-radius:2px"></i>平年の日最低〜日最高（気温）</span>
 </div>
 <div id="msg" class="note"></div>
 
@@ -74,7 +74,7 @@ let cur = null; // 表示中の日のデータ
 let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
 let normals = null; // 平年値（data/normals.json）
-let diff = false; // false=平年値を点線で重ねる（既定） / true=平年値との差
+let nmode = 0; // 0=平年値を点線で重ねる（既定） / 1=平年値との差 / 2=平年値なし（実測のみ）
 let mode = "day"; // 表示範囲: day / latest / 0,6 / 6,12 / 12,18 / 18,24
 const VIEWS = [["day", "1日"], ["latest", "最新6時間"], ["0,6", "0〜6時"], ["6,12", "6〜12時"], ["12,18", "12〜18時"], ["18,24", "18〜24時"]];
 
@@ -211,15 +211,18 @@ function render() {
   if (!cur) return;
   const view = viewRange();
   document.querySelectorAll('#zoom button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
-  const dev = diff;
-  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', (b.dataset.d === "1") === diff));
-  $("u1").textContent = dev ? "℃（平年値との差）" : "℃（点線＝平年値）";
-  $("u2").textContent = dev ? "%（那覇の月平年値との差）" : "%（点線＝那覇の月平年値）";
-  $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : "hPa（点線＝那覇の月平年値・那覇のみ）";
+  const dev = nmode === 1;
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === nmode));
+  $("lg_line").style.display = nmode === 0 ? "" : "none"; // 平年値を出さない表示では凡例も隠す
+  $("lg_band").style.display = nmode === 2 ? "none" : "";
+  const none = nmode === 2;
+  $("u1").textContent = dev ? "℃（平年値との差）" : none ? "℃" : "℃（点線＝平年値）";
+  $("u2").textContent = dev ? "%（那覇の月平年値との差）" : none ? "%" : "%（点線＝那覇の月平年値）";
+  $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : none ? "hPa（那覇のみ）" : "hPa（点線＝那覇の月平年値・那覇のみ）";
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
   $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null, view, dev ? [] : normalLines(cur.date, k));
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" && !none ? tempBand(cur.date, dev) : null, view, nmode === 0 ? normalLines(cur.date, k) : []);
   });
 }
 
@@ -259,7 +262,7 @@ async function init() {
   sel.onchange = go;
   $("prev").onclick = () => { sel.selectedIndex--; go(); };
   $("next").onclick = () => { sel.selectedIndex++; go(); };
-  document.querySelectorAll('#mode button').forEach(b => { b.onclick = () => { diff = b.dataset.d === "1"; render(); }; });
+  document.querySelectorAll('#mode button').forEach(b => { b.onclick = () => { nmode = Number(b.dataset.d); render(); }; });
   VIEWS.forEach(([m, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.m = m; b.onclick = () => { mode = m; render(); }; $("zoom").appendChild(b); });
   ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); });
   addEventListener("resize", render);
