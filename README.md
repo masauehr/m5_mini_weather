@@ -32,6 +32,7 @@ CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析�
 | [docs/references.md](docs/references.md) | 参考記事・公式資料 |
 | `firmware/` | CoreS3 のファームウェア（PlatformIO。取得・SD保存・BLE） |
 | `web/` | iPhone（Bluefy）用のBLE受信ページ。公開URL: <https://masauehr.github.io/m5_mini_weather/web/> |
+| `web/graph.html` | 観測値のグラフ（気温・湿度・気圧）を気象庁アメダス（那覇・糸数）と比較するページ。公開URL: <https://masauehr.github.io/m5_mini_weather/web/graph.html>。データは `analysis/publish_web.py` で `web/data/` に生成（**固定観測のみ公開・持ち歩きは載せない**） |
 | `analysis/` | 解析スクリプト（品質チェック・日別統計・グラフ。ダミーデータで動作確認済み） |
 | `data/` | 実測データ置き場（**git除外**） |
 

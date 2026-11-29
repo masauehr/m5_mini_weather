@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ミニ気象観測 グラフ</title>
+<style>
+  :root { --bg:#fff; --fg:#1d2430; --sub:#6b7280; --grid:#e5e7eb; --card:#f8fafc; --home:#d9480f; --naha:#1c6fb8; --ito:#7a4cb0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161c; --fg:#e6e9ee; --sub:#9aa3b0; --grid:#2a313b; --card:#181e26; --home:#ff8a4c; --naha:#5aa9f0; --ito:#b79bea; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.6 -apple-system,"Hiragino Sans",sans-serif; max-width:860px; margin-inline:auto; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--sub); font-size:13px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:12px 0; }
+  button, select { font:inherit; padding:6px 12px; border:1px solid var(--grid); border-radius:8px; background:var(--card); color:var(--fg); }
+  button:disabled { opacity:.4; }
+  label.chk { display:flex; gap:6px; align-items:center; font-size:14px; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:14px; margin:4px 0 8px; }
+  .legend i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+  .card { background:var(--card); border-radius:12px; padding:10px 10px 6px; margin:12px 0; }
+  .card h2 { font-size:15px; margin:0 0 2px 4px; }
+  canvas { width:100%; height:200px; display:block; touch-action:pan-y; }
+  #tip { min-height:22px; font-size:13px; margin:4px 0 0 4px; color:var(--sub); }
+  .note { font-size:13px; color:var(--sub); }
+  a { color:var(--naha); }
+</style>
+</head>
+<body>
+<h1>ミニ気象観測 グラフ</h1>
+<div class="sub">M5Stack CoreS3 + ENV III の観測値を、気象庁アメダス（那覇・糸数）と比較</div>
+
+<div class="bar">
+  <button id="prev" aria-label="前の日">◀</button>
+  <select id="day"></select>
+  <button id="next" aria-label="次の日">▶</button>
+  <label class="chk"><input type="checkbox" id="dev" checked>平均からの差で見る</label>
+</div>
+<div class="legend">
+  <span><i style="background:var(--home)"></i>自宅（1分値）</span>
+  <span><i style="background:var(--naha)"></i>那覇（10分値）</span>
+  <span><i style="background:var(--ito)"></i>糸数（10分値）</span>
+</div>
+<div id="msg" class="note"></div>
+
+<div class="card"><h2>気温 <span class="sub" id="u1">℃</span></h2><canvas id="c_temp"></canvas></div>
+<div class="card"><h2>湿度 <span class="sub" id="u2">%</span></h2><canvas id="c_humidity"></canvas></div>
+<div class="card"><h2>気圧 <span class="sub" id="u3">hPa（那覇のみ）</span></h2><canvas id="c_pressure"></canvas></div>
+<div id="tip">グラフをなぞると値が表示されます。</div>
+
+<p class="note">
+  自宅の値は観測地点の気圧（海面更正なし）で、設置高さも那覇（観測所）と異なるため、気圧は「平均からの差」で変化を比べるのが適切です。
+  糸数には気圧の観測がありません。自宅の温度は本体の発熱・日射の影響を受けるため、参考値です。<br>
+  出典: 気象庁ホームページ（アメダス 那覇・糸数）。このページの気象庁データは加工して表示しています。<br>
+  <a href="./">BLE受信ページへ</a> ／ <a href="https://github.com/masauehr/m5_mini_weather">GitHub</a>
+</p>
+
+<script>
+"use strict";
+const COLORS = { home:"--home", 那覇:"--naha", 糸数:"--ito" };
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id);
+let cur = null; // 表示中の日のデータ
+
+// 系列を [{x:秒, y:値}] にする。平均からの差モードでは日平均を引く
+function series(day, key, dev) {
+  const out = [];
+  const add = (name, s) => {
+    if (!s) return;
+    let pts = s.t.map((t, i) => ({ x: t, y: s[key][i] }));
+    const vals = pts.filter(p => p.y !== null).map(p => p.y);
+    if (!vals.length) return;
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+    if (dev) pts = pts.map(p => ({ x: p.x, y: p.y === null ? null : p.y - mean }));
+    out.push({ name, pts, mean });
+  };
+  add("自宅", day.home);
+  for (const n of Object.keys(day.amedas)) add(n, day.amedas[n]);
+  return out;
+}
+
+function draw(canvas, ss, dev, unit) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const L = 42, R = 8, T = 8, B = 22;
+  let lo = Infinity, hi = -Infinity;
+  ss.forEach(s => s.pts.forEach(p => { if (p.y !== null) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
+  if (!isFinite(lo)) { g.fillStyle = cssVar("--sub"); g.fillText("データなし", L, h / 2); return; }
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const X = x => L + (w - L - R) * x / 86400, Y = y => T + (h - T - B) * (1 - (y - lo) / (hi - lo));
+  g.font = "11px sans-serif"; g.fillStyle = cssVar("--sub"); g.strokeStyle = cssVar("--grid"); g.lineWidth = 1;
+  // きりの良い間隔（1/2/5 × 10^n）で目盛りを打つ
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const dec = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { // 横罫線と目盛り
+    const y = Y(v);
+    g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+    g.textAlign = "right"; g.fillText((dev && v > 1e-9 ? "+" : "") + (Math.abs(v) < 1e-9 ? 0 : v).toFixed(dec), L - 4, y + 4);
+  }
+  for (let hh = 0; hh <= 24; hh += 3) { // 縦罫線（3時間ごと）
+    const x = X(hh * 3600);
+    g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
+    g.textAlign = hh === 24 ? "right" : "center";
+    g.fillText(hh + "時", x, h - 6);
+  }
+  ss.forEach(s => { // 折れ線（欠測で途切れさせる）
+    g.strokeStyle = cssVar(COLORS[s.name] || "--home"); g.lineWidth = s.name === "自宅" ? 1.4 : 1.8;
+    g.beginPath(); let pen = false;
+    s.pts.forEach(p => {
+      if (p.y === null) { pen = false; return; }
+      pen ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)); pen = true;
+    });
+    g.stroke();
+  });
+  canvas._geo = { L, R, w, X };
+}
+
+function render() {
+  if (!cur) return;
+  const dev = $("dev").checked;
+  $("u1").textContent = dev ? "℃（日平均との差）" : "℃";
+  $("u2").textContent = dev ? "%（日平均との差）" : "%";
+  $("u3").textContent = dev ? "hPa（日平均との差・那覇のみ）" : "hPa（那覇のみ）";
+  const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
+  $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
+  [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "");
+  });
+}
+
+function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一覧表示
+  const c = ev.currentTarget; if (!c._geo || !c._ss) return;
+  const r = c.getBoundingClientRect(), { L, R, w } = c._geo;
+  const sec = Math.max(0, Math.min(86400, (ev.clientX - r.left - L) / (w - L - R) * 86400));
+  const hh = String(Math.floor(sec / 3600)).padStart(2, "0"), mm = String(Math.floor(sec % 3600 / 60)).padStart(2, "0");
+  const parts = c._ss.map(s => {
+    let best = null, bd = 1e9;
+    s.pts.forEach(p => { const d = Math.abs(p.x - sec); if (d < bd && p.y !== null) { bd = d; best = p; } });
+    return best && bd <= 900 ? `${s.name} ${best.y.toFixed(1)}` : `${s.name} －`;
+  });
+  $("tip").textContent = `${hh}:${mm}　` + parts.join("　");
+}
+
+async function load(day) {
+  try {
+    const r = await fetch(`data/${day}.json`, { cache: "no-cache" });
+    cur = await r.json(); render();
+  } catch (e) { $("msg").textContent = "データを読み込めませんでした: " + day; }
+}
+
+async function init() {
+  let idx;
+  try { idx = await (await fetch("data/index.json", { cache: "no-cache" })).json(); }
+  catch (e) { $("msg").textContent = "公開データがまだありません。"; return; }
+  const days = idx.days.slice().sort();
+  if (!days.length) { $("msg").textContent = "公開データがまだありません。"; return; }
+  const sel = $("day");
+  days.forEach(d => { const o = document.createElement("option"); o.value = d; o.textContent = `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`; sel.appendChild(o); });
+  sel.value = days[days.length - 1];
+  const go = () => { $("prev").disabled = sel.selectedIndex === 0; $("next").disabled = sel.selectedIndex === days.length - 1; load(sel.value); };
+  sel.onchange = go;
+  $("prev").onclick = () => { sel.selectedIndex--; go(); };
+  $("next").onclick = () => { sel.selectedIndex++; go(); };
+  $("dev").onchange = render;
+  ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); });
+  addEventListener("resize", render);
+  go();
+}
+init();
+</script>
+</body>
+</html>
