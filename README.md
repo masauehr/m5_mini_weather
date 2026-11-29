@@ -8,6 +8,8 @@ M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所
 > 状態: Phase 1〜3 のコードを実装（ファームはビルド成功、解析はダミーデータで動作確認）。**実機・実測データは未確認**（実機待ち）。
 > 計画の詳細は [plan.md](plan.md)、機材は [docs/hardware.md](docs/hardware.md) を参照。
 
+![M5Stack CoreS3 と ENV III（実機）](docs/images/m5_device.jpg)
+
 ## 目的
 
 1. まず **データ取得** を確実に実現する（CoreS3 + ENV III → SD保存 + スマホ転送）
