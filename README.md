@@ -27,6 +27,7 @@ CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析�
 | [plan.md](plan.md) | フェーズ別ロードマップ・完了条件 |
 | [docs/hardware.md](docs/hardware.md) | 機材・配線・I2Cアドレス・ライブラリ |
 | [docs/data_format.md](docs/data_format.md) | 測定値・CSV・BLEの仕様 |
+| [docs/sensor_accuracy.md](docs/sensor_accuracy.md) | ENV III（SHT30・QMP6988）の精度。メーカー資料・ネット情報の調査結果、自己加熱、実測との対応 |
 | [docs/portable.md](docs/portable.md) | 移動式（持ち歩き）運用の注意と課題（最初の運用形態） |
 | [docs/waterproof.md](docs/waterproof.md) | 防水・日射対策の設計メモ（将来の固定設置用） |
 | [docs/references.md](docs/references.md) | 参考記事・公式資料 |
