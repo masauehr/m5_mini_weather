@@ -1,6 +1,6 @@
 """自動更新: CoreS3 から BLE で当日のログを取り込み、公開グラフ用データを作って push する。
 
-launchd から3時間ごとに実行する想定（com.masahiro.m5_mini_weather_publish）。手動実行も可:
+launchd から1時間ごと（毎時7分）に実行する想定（com.masahiro.m5_mini_weather_publish）。手動実行も可:
   .venv/bin/python analysis/auto_publish.py [--no-push]
 
 安全のための決まり（公開リポジトリのため）:

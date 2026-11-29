@@ -33,7 +33,7 @@ python3 -m venv ../.venv && ../.venv/bin/pip install -r requirements.txt
 | `segments.py` | マーク（mark列）で記録を区間に分け、区間ごとの統計表と図を出す。移動式で場所ごとに比べる用 |
 | `compare_jma.py` | 最寄りのAMeDAS（10分値）と突き合わせる。気温・湿度・気圧のバイアス/差の標準偏差/RMSE/相関と、時刻別の気温差（日射・自己加熱の確認）をグラフ化 |
 | `publish_web.py` | **公開用**グラフデータの生成。固定観測（自宅）の1分値＋AMeDAS 那覇(91197)・糸数(91241)の10分値を `web/data/` の日別JSONにする。載せる日を `--days`/`--from --to` で必ず明示（持ち歩きの日は載せない）。`web/graph.html` が読む |
-| `auto_publish.py` | **自動更新**（launchd `com.masahiro.m5_mini_weather_publish`・3時間ごと 0/3/6…21時の7分）。BLEで当日分を取り込み→`publish_web.py`→`web/data/`だけcommit・push。`data/fixed/PAUSE` があれば何もしない。ログは `data/auto_publish.log` |
+| `auto_publish.py` | **自動更新**（launchd `com.masahiro.m5_mini_weather_publish`・1時間ごと・毎時7分）。BLEで当日分を取り込み→`publish_web.py`→`web/data/`だけcommit・push。`data/fixed/PAUSE` があれば何もしない。ログは `data/auto_publish.log` |
 | `report.py` | 日別統計（CSV）、時系列・日変化グラフ、気圧3時間変化と急降下の検出 |
 
 ## 注意
