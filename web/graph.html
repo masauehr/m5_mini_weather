@@ -38,13 +38,14 @@
   <button id="prev" aria-label="前の日">◀</button>
   <select id="day"></select>
   <button id="next" aria-label="次の日">▶</button>
-  <label class="chk"><input type="checkbox" id="dev" checked>平年値との差で見る</label>
+  <div class="seg" id="mode" style="margin:0" role="group" aria-label="表示方法"><button data-d="0" class="on">平年値と重ねる</button><button data-d="1">平年値との差</button></div>
 </div>
 <div class="seg" id="zoom" role="group" aria-label="表示範囲"></div>
 <div class="legend">
   <span><i style="background:var(--home)"></i>自宅（1分値）</span>
   <span><i style="background:var(--naha)"></i>那覇（10分値）</span>
   <span><i style="background:var(--ito)"></i>糸数（10分値）</span>
+  <span><i style="background:transparent;border-top:2px dashed var(--sub);height:0"></i>平年値（点線）</span>
   <span><i style="background:var(--grid);height:10px;border-radius:2px"></i>平年の日最低〜日最高（気温）</span>
 </div>
 <div id="msg" class="note"></div>
@@ -55,7 +56,7 @@
 <div id="tip">グラフをなぞると値が表示されます。</div>
 
 <p class="note">
-  <b>「平年値との差」の基準</b>（気象庁・1991〜2020年の平年値）:
+  <b>平年値の基準</b>（気象庁・1991〜2020年の平年値。「重ねる」では点線、「差」では基準として使います）:
   気温は、那覇・糸数それぞれ<b>その日の平年値（日平均）</b>。自宅には平年値がないため、<b>那覇と糸数の平年値の平均</b>を基準にしています（代用）。
   湿度・気圧は日ごとの平年値がないため、<b>那覇の月平均（11月なら11月の値）</b>を基準にします（糸数には湿度・気圧の平年値・観測がなく、線を出していません）。
   平年値は1日の平均なので、<b>昼はプラス側、夜明けはマイナス側へと、日変化の分だけ上下します</b>。灰色の帯は、平年の日最低〜日最高（那覇・糸数の平均）の範囲です。<br>
@@ -73,6 +74,7 @@ let cur = null; // 表示中の日のデータ
 let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
 let normals = null; // 平年値（data/normals.json）
+let diff = false; // false=平年値を点線で重ねる（既定） / true=平年値との差
 let mode = "day"; // 表示範囲: day / latest / 0,6 / 6,12 / 12,18 / 18,24
 const VIEWS = [["day", "1日"], ["latest", "最新6時間"], ["0,6", "0〜6時"], ["6,12", "6〜12時"], ["12,18", "12〜18時"], ["18,24", "18〜24時"]];
 
@@ -100,6 +102,15 @@ function baseline(name, key, date) {
   if (name === "糸数") return null; // 湿度・気圧は那覇のみ
   const m = st["那覇"] && st["那覇"].monthly;
   return m && m[key] ? (m[key][mo] ?? null) : null;
+}
+
+// 重ねる表示の点線: 気温は那覇・糸数の日平年値と自宅の基準、湿度・気圧は那覇の月平年値
+function normalLines(date, key) {
+  const out = [];
+  const add = (name, color) => { const y = baseline(name, key, date); if (y !== null) out.push({ name, y, color }); };
+  if (key === "temp") { add("那覇", "--naha"); add("糸数", "--ito"); add("自宅", "--home"); }
+  else add("那覇", "--naha");
+  return out;
 }
 
 // 気温の平年の日最低〜日最高（那覇・糸数の平均）。dev=true なら平均値からの差
@@ -131,7 +142,7 @@ function series(day, key, dev) {
   return out;
 }
 
-function draw(canvas, ss, dev, unit, bands, range, view) {
+function draw(canvas, ss, dev, unit, bands, range, view, nlines) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
@@ -140,12 +151,13 @@ function draw(canvas, ss, dev, unit, bands, range, view) {
   ss.forEach(s => s.pts.forEach(p => { if (p.y !== null && p.x >= view.a && p.x <= view.b) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
   if (!isFinite(lo)) { g.fillStyle = cssVar("--sub"); g.fillText("データなし", L, h / 2); return; }
   if (range) { lo = Math.min(lo, range.lo); hi = Math.max(hi, range.hi); }
+  (nlines || []).forEach(n => { lo = Math.min(lo, n.y); hi = Math.max(hi, n.y); });
   if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
   const X = x => L + (w - L - R) * (x - view.a) / (view.b - view.a), Y = y => T + (h - T - B) * (1 - (y - lo) / (hi - lo));
   g.font = "11px sans-serif"; g.fillStyle = cssVar("--sub"); g.strokeStyle = cssVar("--grid"); g.lineWidth = 1;
   // きりの良い間隔（1/2/5 × 10^n）で目盛りを打つ
-  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const raw = (hi - lo) / 7, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
   const dec = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { // 横罫線と目盛り
@@ -170,6 +182,11 @@ function draw(canvas, ss, dev, unit, bands, range, view) {
     g.globalAlpha = 1; g.fillStyle = cssVar("--sub"); g.font = "11px sans-serif"; g.textAlign = "left";
     g.fillText(b.label, x0 + 3, T + 11);
   });
+  (nlines || []).forEach(n => { // 平年値の点線（系列と同じ色）
+    g.strokeStyle = cssVar(n.color); g.lineWidth = 1.5; g.setLineDash([6, 4]); g.globalAlpha = 0.9;
+    g.beginPath(); g.moveTo(X(view.a), Y(n.y)); g.lineTo(X(view.b), Y(n.y)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1;
+  });
   ss.forEach(s => { // 折れ線（欠測で途切れさせる）
     g.strokeStyle = cssVar(COLORS[s.name] || "--home"); g.lineWidth = s.name === "自宅" ? 1.4 : 1.8;
     g.beginPath(); let pen = false;
@@ -181,6 +198,7 @@ function draw(canvas, ss, dev, unit, bands, range, view) {
   });
   g.restore();
   canvas._geo = { L, R, w, X, a: view.a, b: view.b };
+  canvas._nl = nlines || [];
 }
 
 // その日の注記を「0時からの秒」の帯にする
@@ -193,14 +211,15 @@ function render() {
   if (!cur) return;
   const view = viewRange();
   document.querySelectorAll('#zoom button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
-  const dev = $("dev").checked;
-  $("u1").textContent = dev ? "℃（平年値との差）" : "℃";
-  $("u2").textContent = dev ? "%（那覇の月平年値との差）" : "%";
-  $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : "hPa（那覇のみ）";
+  const dev = diff;
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', (b.dataset.d === "1") === diff));
+  $("u1").textContent = dev ? "℃（平年値との差）" : "℃（点線＝平年値）";
+  $("u2").textContent = dev ? "%（那覇の月平年値との差）" : "%（点線＝那覇の月平年値）";
+  $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : "hPa（点線＝那覇の月平年値・那覇のみ）";
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
   $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null, view);
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null, view, dev ? [] : normalLines(cur.date, k));
   });
 }
 
@@ -214,7 +233,8 @@ function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一
     s.pts.forEach(p => { const d = Math.abs(p.x - sec); if (d < bd && p.y !== null) { bd = d; best = p; } });
     return best && bd <= 900 ? `${s.name} ${best.y.toFixed(1)}` : `${s.name} －`;
   });
-  $("tip").textContent = `${hh}:${mm}　` + parts.join("　");
+  const nl = (c._nl || []).map(n => `${n.name}の平年値 ${n.y.toFixed(1)}`);
+  $("tip").textContent = `${hh}:${mm}　` + parts.join("　") + (nl.length ? "　｜　" + nl.join("　") : "");
 }
 
 async function load(day) {
@@ -239,7 +259,7 @@ async function init() {
   sel.onchange = go;
   $("prev").onclick = () => { sel.selectedIndex--; go(); };
   $("next").onclick = () => { sel.selectedIndex++; go(); };
-  $("dev").onchange = render;
+  document.querySelectorAll('#mode button').forEach(b => { b.onclick = () => { diff = b.dataset.d === "1"; render(); }; });
   VIEWS.forEach(([m, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.m = m; b.onclick = () => { mode = m; render(); }; $("zoom").appendChild(b); });
   ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); });
   addEventListener("resize", render);
