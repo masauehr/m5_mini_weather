@@ -7,20 +7,21 @@
 ## Phase 0: 企画・設計（現在）
 
 - [x] プロジェクト作成・MD整備・GitHub公開
-- [ ] 機材の手配確認（CoreS3 / ENV III / microSD / USB-Cケーブル）
+- [x] 機材の手配確認（CoreS3 / ENV III / microSD / USB-Cケーブル）。2026-11-29 に到着・動作確認
 - [x] 開発環境の決定: **PlatformIO（Arduino framework + M5Unified）**。macOSでビルド成功を確認（2026-11-21）
 
 ## Phase 1: データ取得（最優先）
 
 目標: CoreS3 + ENV III で温度・湿度・気圧を測り、画面表示とSD保存ができる。
 
-- [x] ENV III（SHT30 + QMP6988）の読み取り（I2C Port A）※コード実装・ビルド済み、**実機未確認**
-- [x] 画面に現在値表示 ※実機未確認
-- [x] 1分ごとにSDカードへCSV追記 ※実機未確認（[data_format.md](docs/data_format.md)）
-- [x] RTC/NTPによる時刻設定 ※実機未確認（時刻が無い記録は解析に使えない）
-- [ ] 24時間連続稼働で欠測なし
-- [x] 記録間隔の切替（10/30/60秒・画面タップ・設定保持・CSVに `interval_s`）※実装・ビルド済み、実機未確認
-- [x] マーク（「ここから測る」の印。画面の MARK ボタン・CSVの `mark` 列・`analysis/segments.py` で区間集計）※実装・ビルド済み、実機未確認
+- [x] ENV III（SHT30 + QMP6988）の読み取り（I2C Port A）※実機確認済み（2026-11-29）
+- [x] 画面に現在値表示 ※実機確認済み
+- [x] 1分ごとにSDカードへCSV追記 ※実機確認済み（[data_format.md](docs/data_format.md)）。**SDはFAT32必須**（128GBはNTFSで `SD:NG` → Macで初期化して解決）
+- [x] RTC/NTPによる時刻設定 ※実機確認済み。実機で2件のバグを修正（RTC有効時にUTCのまま+09:00と記録／NTP完了判定の誤りで約11分遅れ）。起動のたびにNTP同期する方式に変更
+- [ ] 24時間連続稼働で欠測なし（**試験中**・開始時刻は下記。壁のUSB電源で運用）
+- [ ] 電池残量が常に0%表示（USB給電中。電池未接続/読取不可の可能性。屋外の電池運用の前に調査）
+- [x] 記録間隔の切替（10/30/60秒・画面タップ・設定保持・CSVに `interval_s`）※実装・ビルド済み（実機の切替は未確認）
+- [x] マーク（「ここから測る」の印。画面の MARK ボタン・CSVの `mark` 列・`analysis/segments.py` で区間集計）※実機確認済み（CSVに連番が入る。画面の `M` 表示の更新は見えにくい）
 - [ ] 移動式での試験（持ち歩いて記録・体温や日向の影響を確認）。課題は [docs/portable.md](docs/portable.md) 7
 
 完了条件: 24時間分のCSVが欠測なく取れ、PCで開ける。
@@ -29,9 +30,9 @@
 
 目標: 測定値をスマホで受け取れる。
 
-- [x] BLE GATT（Notify）で現在値を送信 ※実装・ビルド済み、実機未確認（仕様は[data_format.md](docs/data_format.md)）
-- [ ] スマホ側の受信確認（nRF Connect等の汎用BLEアプリ、次に `web/index.html` を Bluefy で）
-- [x] 溜めたログのスマホ取り込み（日単位 `DATE,YYYYMMDD`）※実装済み・実機未確認
+- [x] BLE GATT（Notify）で現在値を送信 ※実機確認済み（Mac+bleakで受信。仕様は[data_format.md](docs/data_format.md)）
+- [ ] スマホ側の受信確認（nRF Connect等の汎用BLEアプリ、次に `web/index.html` を Bluefy で）。**Macからは確認済み**（bleakで現在値の読取・日単位ログ取得）
+- [x] 溜めたログの取り込み（日単位 `DATE,YYYYMMDD`）※Macから確認済み（スマホは未確認）
 - [ ] 代替案の評価: Wi-Fi経由（HTTP/MQTT）、SDカードを抜いて取り込む
 
 完了条件: スマホにCSVとして保存できる。

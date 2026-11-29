@@ -7,6 +7,7 @@
 #include <SD.h>
 #include <SPI.h>
 #include <WiFi.h>
+#include <esp_sntp.h>
 #include <time.h>
 
 #if __has_include("secrets.h")
@@ -116,19 +117,21 @@ static bool timeValid() {
 // Wi-Fi + NTP で時刻合わせし、成功したらRTCに保存する
 static void syncTimeByNtp() {
 #ifdef HAS_WIFI_SECRETS
+  time_t before = time(nullptr);  // 同期前（RTC由来）の時刻。ずれの測定用
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   uint32_t start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) delay(200);
   if (WiFi.status() == WL_CONNECTED) {
     configTzTime(TZ_JST, "ntp.nict.jp", "pool.ntp.org");
     start = millis();
-    while (!timeValid() && millis() - start < 10000) delay(200);
-    if (timeValid()) {
+    // RTCが有効でも timeValid() は真になるため、SNTPの同期完了を直接見る
+    while (sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED && millis() - start < 10000) delay(200);
+    if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
       time_t t = time(nullptr);
       struct tm tmv;
       gmtime_r(&t, &tmv);  // RTCはUTCで保持
       M5.Rtc.setDateTime(&tmv);
-      Serial.println("NTP同期OK");
+      Serial.printf("NTP同期OK（同期前RTCとの差 %ld 秒）\n", (long)(t - before));
     }
   }
   WiFi.disconnect(true);
@@ -138,7 +141,12 @@ static void syncTimeByNtp() {
 
 // RTC の時刻をシステム時刻へ反映
 static void loadTimeFromRtc() {
-  if (timeValid()) return;
+  // M5Unified が起動時にRTCからシステム時刻を設定するため、早期returnでもTZは必ずJSTにする
+  if (timeValid()) {
+    setenv("TZ", TZ_JST, 1);
+    tzset();
+    return;
+  }
   auto dt = M5.Rtc.getDateTime();
   if (dt.date.year >= 2024) {
     struct tm tmv = {};
@@ -231,8 +239,9 @@ void setup() {
   SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
   sdOk = SD.begin(SD_CS, SPI, 25000000);
 
+  // RTCが有効でもずれることがあるため、Wi-Fi設定があれば毎回NTPで合わせる（失敗時はRTCのまま）
   loadTimeFromRtc();
-  if (!timeValid()) syncTimeByNtp();
+  syncTimeByNtp();
   loadTimeFromRtc();
 
   // 保存済みの記録間隔を読み込む

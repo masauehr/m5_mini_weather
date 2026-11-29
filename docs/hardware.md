@@ -8,7 +8,7 @@
 |---|---|
 | M5Stack CoreS3 | 本体（ESP32-S3、画面、SDスロット、Wi-Fi/BLE、バッテリー内蔵） |
 | ENV III Unit | 温湿度（SHT30）＋気圧（QMP6988）センサー |
-| microSDカード | ログ保存（FAT32） |
+| microSDカード | ログ保存（**FAT32必須**。128GB等のSDXCは出荷時NTFS/exFATで認識されないため、Macで初期化する。1日数十KBなので大容量は不要） |
 | USB-Cケーブル | 書き込み・給電 |
 | Groveケーブル | CoreS3 Port A ↔ ENV III |
 

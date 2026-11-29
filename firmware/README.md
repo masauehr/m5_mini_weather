@@ -2,13 +2,13 @@
 
 CoreS3 + ENV III のファームウェア（PlatformIO / Arduino framework / M5Unified）。
 
-> 状態: ビルド成功のみ確認。**実機未確認**（I2Cピン・SDピンは暫定）。
+> 状態: 2026-11-29 に実機で確認済み（ENV III読取・SD保存・NTP時刻合わせ・MARK・BLE現在値/ログ取得）。電池残量は0%表示のまま（未解決）。
 
 ## 機能（Phase 1）
 
 - 1分ごとに温度・湿度・気圧を読み取り、画面とシリアルに表示
 - SDカードに `/YYYYMMDD.csv` として追記（[データ仕様](../docs/data_format.md)）。読み取り失敗時は値を空欄で行を残す
-- 時刻: 起動時にRTCから復元。無効ならWi-Fi+NTPで同期してRTCへ保存し、Wi-Fiを切る
+- 時刻: 起動時にRTCから復元し、`secrets.h` があれば**毎回**Wi-Fi+NTPで同期してRTCへ保存し、Wi-Fiを切る（RTCが有効でもずれることがあるため。Wi-Fiが無い場所では最大15秒待ってRTCのまま動く）
 
 - 記録間隔: 画面下部の右ボタン（EVERY ◯s）で 10 → 30 → 60秒を切替（既定60秒・設定は保持・CSVに `interval_s` 列を記録）
 - マーク: 画面下部の左ボタン（MARK）で印を付けて即測定（CSVの `mark` 列に連番）
@@ -26,6 +26,8 @@ cp include/secrets.example.h include/secrets.h                     # 任意（NT
 ```
 
 書き込みで認識されない場合は、リセットボタン長押しでブートモードにする。
+
+**SDカードは FAT32 のみ**（128GB等のSDXCは出荷時 NTFS/exFAT で `SD:NG` になる。Macで `diskutil eraseDisk FAT32 <名前> MBR <diskN>` で初期化。中身は消える）。カードの抜き差しは本体の電源を切ってから、Macからは取り出し（⏏）してから。
 
 ## 実機が来たら最初に確認すること
 
