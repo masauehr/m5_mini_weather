@@ -31,8 +31,8 @@
 目標: 測定値をスマホで受け取れる。
 
 - [x] BLE GATT（Notify）で現在値を送信 ※実機確認済み（Mac+bleakで受信。仕様は[data_format.md](docs/data_format.md)）
-- [ ] スマホ側の受信確認（nRF Connect等の汎用BLEアプリ、次に `web/index.html` を Bluefy で）。**Macからは確認済み**（bleakで現在値の読取・日単位ログ取得）
-- [x] 溜めたログの取り込み（日単位 `DATE,YYYYMMDD`）※Macから確認済み（スマホは未確認）
+- [x] スマホ側の受信確認: **iPhoneのBluefyで `web/index.html` から現在値の表示・日単位ログの取得（11行）を確認（2026-11-29）**。Macからも確認済み（bleak）
+- [x] 溜めたログの取り込み（日単位 `DATE,YYYYMMDD`）※Mac・iPhone（Bluefy）の両方で確認済み
 - [ ] 代替案の評価: Wi-Fi経由（HTTP/MQTT）、SDカードを抜いて取り込む
 
 完了条件: スマホにCSVとして保存できる。
