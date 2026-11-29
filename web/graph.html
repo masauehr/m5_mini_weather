@@ -16,6 +16,9 @@
   .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:12px 0; }
   button, select { font:inherit; padding:6px 12px; border:1px solid var(--grid); border-radius:8px; background:var(--card); color:var(--fg); }
   button:disabled { opacity:.4; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .seg button { padding:4px 10px; font-size:13px; }
+  .seg button.on { background:var(--naha); border-color:var(--naha); color:#fff; }
   label.chk { display:flex; gap:6px; align-items:center; font-size:14px; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:14px; margin:4px 0 8px; }
   .legend i { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; border-radius:2px; }
@@ -37,6 +40,7 @@
   <button id="next" aria-label="次の日">▶</button>
   <label class="chk"><input type="checkbox" id="dev" checked>平年値との差で見る</label>
 </div>
+<div class="seg" id="zoom" role="group" aria-label="表示範囲"></div>
 <div class="legend">
   <span><i style="background:var(--home)"></i>自宅（1分値）</span>
   <span><i style="background:var(--naha)"></i>那覇（10分値）</span>
@@ -69,6 +73,20 @@ let cur = null; // 表示中の日のデータ
 let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
 let normals = null; // 平年値（data/normals.json）
+let mode = "day"; // 表示範囲: day / latest / 0,6 / 6,12 / 12,18 / 18,24
+const VIEWS = [["day", "1日"], ["latest", "最新6時間"], ["0,6", "0〜6時"], ["6,12", "6〜12時"], ["12,18", "12〜18時"], ["18,24", "18〜24時"]];
+
+// 表示範囲（0時からの秒）を返す。最新6時間は自宅の最後の記録の直前6時間
+function viewRange() {
+  if (mode === "day") return { a: 0, b: 86400 };
+  if (mode === "latest") {
+    const t = cur && cur.home.t.length ? cur.home.t[cur.home.t.length - 1] : 86400;
+    const b = Math.min(86400, Math.ceil((t + 1) / 600) * 600);
+    return { a: Math.max(0, b - 21600), b };
+  }
+  const [h0, h1] = mode.split(",").map(Number);
+  return { a: h0 * 3600, b: h1 * 3600 };
+}
 
 // 平年値（基準）を返す。無ければ null
 function baseline(name, key, date) {
@@ -113,18 +131,18 @@ function series(day, key, dev) {
   return out;
 }
 
-function draw(canvas, ss, dev, unit, bands, range) {
+function draw(canvas, ss, dev, unit, bands, range, view) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
   const L = 42, R = 8, T = 8, B = 22;
   let lo = Infinity, hi = -Infinity;
-  ss.forEach(s => s.pts.forEach(p => { if (p.y !== null) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
+  ss.forEach(s => s.pts.forEach(p => { if (p.y !== null && p.x >= view.a && p.x <= view.b) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
   if (!isFinite(lo)) { g.fillStyle = cssVar("--sub"); g.fillText("データなし", L, h / 2); return; }
   if (range) { lo = Math.min(lo, range.lo); hi = Math.max(hi, range.hi); }
   if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-  const X = x => L + (w - L - R) * x / 86400, Y = y => T + (h - T - B) * (1 - (y - lo) / (hi - lo));
+  const X = x => L + (w - L - R) * (x - view.a) / (view.b - view.a), Y = y => T + (h - T - B) * (1 - (y - lo) / (hi - lo));
   g.font = "11px sans-serif"; g.fillStyle = cssVar("--sub"); g.strokeStyle = cssVar("--grid"); g.lineWidth = 1;
   // きりの良い間隔（1/2/5 × 10^n）で目盛りを打つ
   const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -135,12 +153,14 @@ function draw(canvas, ss, dev, unit, bands, range) {
     g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
     g.textAlign = "right"; g.fillText((dev && v > 1e-9 ? "+" : "") + (Math.abs(v) < 1e-9 ? 0 : v).toFixed(dec), L - 4, y + 4);
   }
-  for (let hh = 0; hh <= 24; hh += 3) { // 縦罫線（3時間ごと）
+  const span = view.b - view.a, tick = span <= 21600 ? 1 : span <= 43200 ? 2 : 3; // 縦罫線の間隔（時間）
+  for (let hh = Math.ceil(view.a / 3600 / tick) * tick; hh * 3600 <= view.b; hh += tick) { // 縦罫線
     const x = X(hh * 3600);
     g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
-    g.textAlign = hh === 24 ? "right" : "center";
+    g.textAlign = hh * 3600 >= view.b ? "right" : hh * 3600 <= view.a ? "left" : "center";
     g.fillText(hh + "時", x, h - 6);
   }
+  g.save(); g.beginPath(); g.rect(L, T, w - L - R, h - T - B); g.clip(); // 帯・折れ線は描画領域の内側だけ
   if (range) { // 平年の日最低〜日最高（灰色の帯）
     g.globalAlpha = 0.55; g.fillStyle = cssVar("--grid"); g.fillRect(L, Y(range.hi), w - L - R, Y(range.lo) - Y(range.hi)); g.globalAlpha = 1;
   }
@@ -159,7 +179,8 @@ function draw(canvas, ss, dev, unit, bands, range) {
     });
     g.stroke();
   });
-  canvas._geo = { L, R, w, X };
+  g.restore();
+  canvas._geo = { L, R, w, X, a: view.a, b: view.b };
 }
 
 // その日の注記を「0時からの秒」の帯にする
@@ -170,6 +191,8 @@ function bandsOf(date) {
 
 function render() {
   if (!cur) return;
+  const view = viewRange();
+  document.querySelectorAll('#zoom button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
   const dev = $("dev").checked;
   $("u1").textContent = dev ? "℃（平年値との差）" : "℃";
   $("u2").textContent = dev ? "%（那覇の月平年値との差）" : "%";
@@ -177,14 +200,14 @@ function render() {
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
   $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null);
+    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" ? tempBand(cur.date, dev) : null, view);
   });
 }
 
 function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一覧表示
   const c = ev.currentTarget; if (!c._geo || !c._ss) return;
-  const r = c.getBoundingClientRect(), { L, R, w } = c._geo;
-  const sec = Math.max(0, Math.min(86400, (ev.clientX - r.left - L) / (w - L - R) * 86400));
+  const r = c.getBoundingClientRect(), { L, R, w, a, b } = c._geo;
+  const sec = Math.max(a, Math.min(b, a + (ev.clientX - r.left - L) / (w - L - R) * (b - a)));
   const hh = String(Math.floor(sec / 3600)).padStart(2, "0"), mm = String(Math.floor(sec % 3600 / 60)).padStart(2, "0");
   const parts = c._ss.map(s => {
     let best = null, bd = 1e9;
@@ -217,6 +240,7 @@ async function init() {
   $("prev").onclick = () => { sel.selectedIndex--; go(); };
   $("next").onclick = () => { sel.selectedIndex++; go(); };
   $("dev").onchange = render;
+  VIEWS.forEach(([m, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.m = m; b.onclick = () => { mode = m; render(); }; $("zoom").appendChild(b); });
   ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); });
   addEventListener("resize", render);
   go();
