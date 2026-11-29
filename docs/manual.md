@@ -5,7 +5,7 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 
 ## 現在の状態
 
-- 2026-11-21 開始。Phase 0完了。**2026-11-29 に CoreS3 が届き、実機でPhase 1〜2の主要機能を確認**（ENV III読取・SD保存・NTP時刻合わせ・MARK・BLE現在値/ログ取得をMacから）。24時間連続稼働試験を開始。電池残量は0%表示のまま（未解決）。
+- 2026-11-21 開始。Phase 0完了。**2026-11-29 に CoreS3 が届き、実機でPhase 1〜2の主要機能を確認**（ENV III読取・SD保存・NTP時刻合わせ・MARK・BLE現在値/ログ取得をMacから）。24時間連続稼働試験を開始。電池残量が0%表示だったのは電源スイッチ（電池）が未投入だったため（投入後に充電開始）。充電中は自己加熱で温度が上振れしうる。
 - **SDカードはFAT32のみ**。128GBのSDXCは出荷時NTFS/exFATで `SD:NG` になるため、Macで `diskutil eraseDisk FAT32 <名前> MBR <diskN>` で初期化する（中身は消える）。抜き差しは本体の電源を切ってから、Macでは取り出し（⏏）してから。
 - スマホ: iPhone 15 Pro。BLE（NimBLE）で現在値通知＋日単位ログ取得。受信は Bluefy で `web/index.html` を開く（Web BluetoothはHTTPS必須。GitHub Pages配信: https://masauehr.github.io/m5_mini_weather/web/）。Wi-Fiは起動時のNTPのみ。
 - 気象庁比較: AMeDASの過去データは約1週間強しか取得できないため、実測は期間内に `analysis/compare_jma.py` で取得・キャッシュする。地点IDと標高は引数で渡しリポジトリに書かない。

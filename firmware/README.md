@@ -2,7 +2,7 @@
 
 CoreS3 + ENV III のファームウェア（PlatformIO / Arduino framework / M5Unified）。
 
-> 状態: 2026-11-29 に実機で確認済み（ENV III読取・SD保存・NTP時刻合わせ・MARK・BLE現在値/ログ取得）。電池残量は0%表示のまま（未解決）。
+> 状態: 2026-11-29 に実機で確認済み（ENV III読取・SD保存・NTP時刻合わせ・MARK・BLE現在値/ログ取得）。電池残量0%表示は本体の電源スイッチ（電池）が未投入だったのが原因（投入後は充電され%が上がる）。
 
 ## 機能（Phase 1）
 
