@@ -176,11 +176,15 @@ function draw(canvas, ss, dev, unit, bands, range, view, nlines) {
   if (range) { // 平年の日最低〜日最高（灰色の帯）
     g.globalAlpha = 0.55; g.fillStyle = cssVar("--grid"); g.fillRect(L, Y(range.hi), w - L - R, Y(range.lo) - Y(range.hi)); g.globalAlpha = 1;
   }
-  (bands || []).forEach(b => { // 注記の帯（屋外など）。折れ線の下に薄く描く
+  const labelEnds = []; // 注記ラベルの右端。前のラベルと重なるときは下の段に描く
+  (bands || []).slice().sort((p, q) => p.s - q.s).forEach(b => { // 注記の帯（屋外など）。折れ線の下に薄く描く
     const x0 = X(b.s), x1 = X(b.e);
     g.globalAlpha = 0.16; g.fillStyle = cssVar("--band"); g.fillRect(x0, T, Math.max(2, x1 - x0), h - T - B);
     g.globalAlpha = 1; g.fillStyle = cssVar("--sub"); g.font = "11px sans-serif"; g.textAlign = "left";
-    g.fillText(b.label, x0 + 3, T + 11);
+    let row = 0;
+    while (labelEnds[row] !== undefined && labelEnds[row] > x0 + 3) row++;
+    labelEnds[row] = x0 + 3 + g.measureText(b.label).width + 6;
+    g.fillText(b.label, x0 + 3, T + 11 + row * 13);
   });
   (nlines || []).forEach(n => { // 平年値の点線（系列と同じ色）
     g.strokeStyle = cssVar(n.color); g.lineWidth = 1.5; g.setLineDash([6, 4]); g.globalAlpha = 0.9;
