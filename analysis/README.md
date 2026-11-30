@@ -2,7 +2,7 @@
 
 取得したCSV（[データ仕様](../docs/data_format.md)）の解析スクリプト。実機が無くてもダミーデータで試せる。
 
-> 状態: ダミーデータでの動作確認のみ。**実測データでは未検証**。
+> 状態: ダミーデータと実測データ（2026-11-29〜）で動作確認済み（`quality.py` は実測で欠測0を確認）。他のスクリプトの実測での確認は順次。
 
 ## 準備
 
@@ -32,7 +32,7 @@ python3 -m venv ../.venv && ../.venv/bin/pip install -r requirements.txt
 | `quality.py` | 欠測区間（`interval_s` 列があれば直前の行の記録間隔で判定。間隔が混在しても正しく数える）・取得率・読み取り失敗・範囲外・スパイク候補・重複の検出 |
 | `segments.py` | マーク（mark列）で記録を区間に分け、区間ごとの統計表と図を出す。移動式で場所ごとに比べる用 |
 | `compare_jma.py` | 最寄りのAMeDAS（10分値）と突き合わせる。気温・湿度・気圧のバイアス/差の標準偏差/RMSE/相関と、時刻別の気温差（日射・自己加熱の確認）をグラフ化 |
-| `publish_web.py` | **公開用**グラフデータの生成。固定観測（自宅）の1分値＋AMeDAS 那覇(91197)・糸数(91241)の10分値を `web/data/` の日別JSONにする。載せる日を `--days`/`--from --to` で必ず明示（持ち歩きの日は載せない）。`web/graph.html` が読む |
+| `publish_web.py` | **公開用**グラフデータの生成。固定観測（自宅）の1分値＋AMeDAS 那覇(91197)・糸数(91241)の10分値を `web/data/` の日別JSONにする。載せる日を `--days`/`--from --to` で必ず明示（持ち歩きの日は原則載せない（載せる場合は注記の帯を付ける））。`web/graph.html` が読む |
 | `fetch_normals.py` | 気象庁の平年値（1991〜2020年）を取得して `web/data/normals.json` に保存。気温は那覇・糸数の日ごとの値（平均・最高・最低）、湿度・気圧は那覇の月ごとの値。公開グラフの「平年値との差」の基準。年に1回程度でよい |
 | `auto_publish.py` | **自動更新**（launchd `com.masahiro.m5_mini_weather_publish`・1時間ごと・毎時7分）。BLEで当日分を取り込み→`publish_web.py`→`web/data/`だけcommit・push。`data/fixed/PAUSE` があれば何もしない。ログは `data/auto_publish.log` |
 | `report.py` | 日別統計（CSV）、時系列・日変化グラフ、気圧3時間変化と急降下の検出 |

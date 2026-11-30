@@ -3,9 +3,9 @@
 > 詳しくは [docs/manual.md](docs/manual.md) を参照。
 
 M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所。
-気温・湿度・気圧を測り、**スマホへ転送**して**データ解析**に使う。まずは**移動式（持ち歩き）**で測り、将来**防水仕様**の固定観測機に拡張する。
+気温・湿度・気圧を測り、**スマホへ転送**して**データ解析**に使う。屋内の固定観測（2026-11-29〜）で動作を確かめ、**2026-11-30 から移動式（持ち歩き）**の観測に移行した。将来は**防水仕様**の固定観測機に拡張する。
 
-> 状態: Phase 1〜3 のコードを実装（ファームはビルド成功、解析はダミーデータで動作確認）。**実機・実測データは未確認**（実機待ち）。
+> 状態: 2026-11-29 に実機で Phase 1〜2（取得・SD保存・BLE転送）を確認し、公開グラフを1時間ごとに自動更新中。解析スクリプトは実測データでも動作確認済み（品質チェック: 欠測0）。移動観測は開始したばかり。自己加熱の評価は継続中。
 > 計画の詳細は [plan.md](plan.md)、機材は [docs/hardware.md](docs/hardware.md) を参照。
 
 ![M5Stack CoreS3 と ENV III（実機）](docs/images/m5_device.jpg)
@@ -16,7 +16,7 @@ M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所
 2. 取得データを **解析** する（気圧変化・日変化・気象庁/AMeDAS との比較）
 3. 将来、**防水・日射遮蔽** を施した屋外設置機へ拡張する
 
-## 構成（予定）
+## 構成
 
 ```text
 CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析（Python）
@@ -35,8 +35,8 @@ CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析�
 | [docs/references.md](docs/references.md) | 参考記事・公式資料 |
 | `firmware/` | CoreS3 のファームウェア（PlatformIO。取得・SD保存・BLE） |
 | `web/` | iPhone（Bluefy）用のBLE受信ページ。公開URL: <https://masauehr.github.io/m5_mini_weather/web/> |
-| `web/graph.html` | 観測値のグラフ（気温・湿度・気圧）を気象庁アメダス（那覇・糸数）と比較するページ。公開URL: <https://masauehr.github.io/m5_mini_weather/web/graph.html>。データは `analysis/publish_web.py` で `web/data/` に生成（**固定観測のみ公開・持ち歩きは載せない**） |
-| `analysis/` | 解析スクリプト（品質チェック・日別統計・グラフ。ダミーデータで動作確認済み） |
+| `web/graph.html` | 観測値のグラフ（気温・湿度・気圧）を気象庁アメダス（那覇・糸数）と比較するページ。公開URL: <https://masauehr.github.io/m5_mini_weather/web/graph.html>。データは `analysis/publish_web.py` で `web/data/` に生成（**固定観測が基本。移動観測の時間帯は注記の帯（`web/data/notes.json`）で明示して載せる**） |
+| `analysis/` | 解析スクリプト（品質チェック・日別統計・グラフ・気象庁比較。実測・ダミーの両方で動作確認済み） |
 | `data/` | 実測データ置き場（**git除外**） |
 
 ## 参考

@@ -4,7 +4,7 @@ launchd から1時間ごと（毎時7分）に実行する想定（com.masahiro.
   .venv/bin/python analysis/auto_publish.py [--no-push]
 
 安全のための決まり（公開リポジトリのため）:
-- **固定観測（自宅）専用**。持ち歩き試験の前には必ず `data/fixed/PAUSE` を作って止める（あれば何もしない）。
+- 基本は固定観測（自宅）用。移動観測の日は、公開を止めるなら `data/fixed/PAUSE` を作る（あれば何もしない）。止めない場合は `web/data/notes.json` に注記の帯を付ける。
 - 公開するのは web/data/ だけ。他のファイルは commit しない。
 - CoreS3 が見つからない・取り込み失敗のときは何も公開せず、ログに残して次回に回す。
 - 取り込み中は本体の測定が十数秒止まる（欠測1件）。iPhoneのBluefyを開いたままだと繋がらない。
