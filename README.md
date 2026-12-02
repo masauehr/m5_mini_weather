@@ -1,6 +1,6 @@
 # m5_mini_weather
 
-> 詳しくは [docs/manual.md](docs/manual.md) を参照。
+> 詳しくは [docs/manual.md](docs/manual.md) を参照。Raspberry Pi での常時取り込みの操作（SSH・無線LAN・Bluetooth・確認）は [docs/raspberry_pi.md](docs/raspberry_pi.md)。
 
 M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所。
 気温・湿度・気圧を測り、**スマホへ転送**して**データ解析**に使う。屋内の固定観測（2026-11-29〜）で動作を確かめ、**2026-11-30 から移動式（持ち歩き）**の観測に移行した。将来は**防水仕様**の固定観測機に拡張する。

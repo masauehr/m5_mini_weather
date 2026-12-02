@@ -1,0 +1,211 @@
+# Raspberry Pi 運用メモ（SSH・無線LAN・Bluetooth・動作確認）
+
+CoreS3 のログを BLE で取り込み、公開グラフ用データを作って GitHub に push する自動更新を、Raspberry Pi Model B（ARMv6）で動かしている。その接続方法・確認・復旧の操作をまとめる。構築の経緯とつまずきは [plan.md](../plan.md) の「構築の記録」。
+
+- 公開リポジトリのため、IP アドレス・SSID・ユーザー名・パスワードは書かない。`<ユーザー名>` `<IP>` `<SSID>` は自分の値に置き換える。
+- 画面の見分け: **Mac のターミナル**は `MacBook-...:~ 名前$`、**Pi（SSH）**は `<ユーザー名>@m5pi:~ $`。コマンドをどちらで打つか必ず確認する。
+
+## 1. 構成
+
+| 項目 | 内容 |
+|---|---|
+| 本体 | Raspberry Pi Model B（初代・ARMv6・RAM 512MB）。電源スイッチなし（Micro USB をつなぐと起動） |
+| OS | Raspberry Pi OS Lite 32bit（trixie）。ホスト名 `m5pi` |
+| USB（2ポート） | ① BLE ドングル（CSR8510 系・Cambridge Silicon Radio）② 無線LAN アダプタ（Buffalo WLI-UC-GNM・Ralink RT8070・**2.4GHz のみ**） |
+| Python | `~/venv`（`bleak`・`pandas`・`matplotlib`） |
+| 取得先 | `~/m5_mini_weather`（このリポジトリ。`data/` は git 除外で Pi にも置く） |
+| 自動実行 | cron 毎時7分 → `analysis/auto_publish.py` → `web/data/` を commit・push |
+| GitHub 認証 | このリポジトリ限定のデプロイキー（書き込み可）。秘密鍵は Pi の `~/.ssh/m5_deploy` |
+
+## 2. SSH で入る（Mac から）
+
+```
+ssh <ユーザー名>@m5pi.local
+ssh <ユーザー名>@<IP>          # .local で見つからないとき
+ssh -4 <ユーザー名>@m5pi.local  # IPv6 でつながらないとき
+```
+
+- 初回は「接続を続けますか」→ `yes`。パスワードは入力しても表示されない。
+- 切断は `exit`。Pi の IP は、Pi 上で `ip -4 -br addr` またはルーターの画面で確認する。
+- `REMOTE HOST IDENTIFICATION HAS CHANGED` と出たら、OS を入れ直したあとなので、Mac で `ssh-keygen -R m5pi.local`（と `-R <IP>`）を実行して古い鍵を消してから、つなぎ直す。
+- 接続が起動直後に `Connection reset by peer` で切れるときは、起動処理中（初回は10〜15分）。待ってから再試行する。
+
+## 3. 起動・再起動・停止
+
+- 起動: Micro USB 電源をつなぐ。緑 LED が点滅し、1〜3分で SSH できる。
+- 再起動: `sudo reboot`。停止: `sudo shutdown -h now`（**緑 LED の点滅が止まってから**電源を抜く。途中で抜くと SD が壊れる）。
+- 初回起動で画面が `(initramfs)` で止まり `Filesystem still has errors` と出たら SD の不良。別の SD に書き直す。
+
+## 4. Bluetooth（BLE ドングル）
+
+```
+lsusb | grep -i -E "csr|cambridge"          # ドングルの認識
+bluetoothctl list                           # コントローラ一覧
+bluetoothctl show | grep -E "Powered|PowerState"
+```
+
+- 正常: `Powered: yes` / `PowerState: on`。
+- `Powered: no` / `off-blocked` のとき（rfkill でブロック）:
+
+```
+sudo rfkill unblock bluetooth
+sleep 2                                     # 直後に power on すると失敗する
+bluetoothctl power on
+```
+
+- 再起動後も ON のままにする設定（設定済み）: `/etc/bluetooth/main.conf` の `AutoEnable=true`。
+- `No default controller available` は、ドングルが見えていない。挿し直して `lsusb` で確認する。`dmesg | tail -15` でカーネルのログを見る。
+- `Opcode 0x0c03 failed: -32` が出ても、rfkill を解除して2秒待てば動く（ドングル不良とは限らない）。
+
+### CoreS3 のスキャン（接続しない確認）
+
+```
+~/venv/bin/python - <<'EOF'
+import asyncio
+from bleak import BleakScanner
+SVC = "b5dcd81f-8818-4a59-8055-4be29e1ab1ab"
+async def main():
+    found = await BleakScanner.discover(timeout=15, return_adv=True)
+    print("見つかった機器:", len(found))
+    for addr, (d, a) in found.items():
+        hit = SVC in [u.lower() for u in a.service_uuids]
+        print(("★CoreS3 " if hit else "        "), d.name, a.rssi)
+asyncio.run(main())
+EOF
+```
+
+- `★CoreS3` が出れば見えている（信号強度 -70 より強ければ実用的）。
+- **BLE は同時に1接続のみ**。iPhone の Bluefy を開いたまま・Mac の launchd が動いたままだと取り込めない。
+
+## 5. 無線LAN（USB アダプタ）
+
+```
+lsusb | grep -i buffalo                     # アダプタの認識
+nmcli device                                # wlan0 の状態（unavailable / disconnected / connected）
+```
+
+- `wlan0` が `unavailable` のとき: NetworkManager の無線が既定で OFF。
+
+```
+sudo nmcli radio wifi on
+sudo rfkill unblock wifi
+nmcli device wifi list                      # 見える SSID（rescan は権限エラーでも一覧は出る）
+```
+
+- 接続（パスワードは画面で非表示入力。チャットや文書に書かない）:
+
+```
+sudo nmcli device wifi connect "<SSID>" --ask
+nmcli -f NAME,DEVICE,TYPE connection show --active
+ip -4 -br addr                              # wlan0 の IP
+nmcli -f connection.autoconnect connection show "<SSID>"   # yes なら再起動後も自動接続
+```
+
+- 注意: アダプタは **2.4GHz のみ**（5GHz 専用の SSID は出ない）。**無線LAN と BLE は同じ2.4GHz帯**のため、干渉で取り込みが失敗しやすくなる可能性がある。失敗が増えたら有線に戻す。
+- 切り替えの順序: 有線をつないだまま無線の設定 → 無線で SSH できることを確認 → 有線を外す。
+
+## 6. 自動更新（cron）
+
+```
+crontab -l | grep auto_publish
+```
+
+正しい行（先頭が `7 * * * *`、末尾が `2>&1`）:
+
+```
+7 * * * * cd /home/<ユーザー名>/m5_mini_weather && /home/<ユーザー名>/venv/bin/python analysis/auto_publish.py >> /home/<ユーザー名>/m5_mini_weather/data/auto_publish.log 2>&1
+```
+
+- **`crontab -e` の貼り付けで、先頭の `7` や末尾の `>&1` が欠ける事故があった**。保存前に行頭・行末を目で確認し、保存後に `crontab -l` で確認する。次のコマンドで登録し直すほうが確実:
+
+```
+(crontab -l 2>/dev/null | grep -v auto_publish; echo '<上の1行>') | crontab -
+```
+
+- 実行ログ: `tail -8 ~/m5_mini_weather/data/auto_publish.log`
+  - 成功: `〇〇行を取り込み` → `commit済み` → `push済み`（変更がなければ `公開データに変更なし`）
+  - 失敗: `CoreS3が見つからない`（電源・距離・Bluefy・干渉を確認）／`BLE取り込み失敗`／`push失敗`（デプロイキーを確認）
+- 手動実行（本番と同じ。BLE 取り込み → 生成 → commit → push まで行う）:
+
+```
+cd ~/m5_mini_weather
+~/venv/bin/python analysis/auto_publish.py
+```
+
+  `--no-push` を付けても **commit はされる**（Pi のローカルに未 push の commit が残り、履歴がずれる）。push せずに動作だけ確かめたいときは、§9 の `publish_web.py --out`（リポジトリ外へ出力）を使う。
+
+- 公開を止める: `touch ~/m5_mini_weather/data/fixed/PAUSE`（削除で再開）。**取り込んでいる機器（Pi）側に作る**。
+- 一時的に止める: `crontab -e` で行頭に `#` を付ける。
+
+## 7. GitHub への push（デプロイキー）
+
+```
+cd ~/m5_mini_weather
+git remote -v                               # git@github.com:... であること
+git config core.sshCommand                  # ssh -i ~/.ssh/m5_deploy -o IdentitiesOnly=yes
+ssh -i ~/.ssh/m5_deploy -o IdentitiesOnly=yes -T git@github.com   # 接続テスト
+git fetch origin && git status -sb
+```
+
+- 接続テストの成功: `Successfully authenticated, but GitHub does not provide shell access`。
+- GitHub のホスト鍵の指紋（初回確認用）: `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`。
+- 鍵の再作成: `ssh-keygen -t ed25519 -f ~/.ssh/m5_deploy -N "" -C "m5pi-deploy"` → `cat ~/.ssh/m5_deploy.pub` を、GitHub の Settings → Deploy keys（書き込み許可）に登録。**秘密鍵（拡張子なし）は貼らない・外に出さない**。
+- 無効にする: GitHub の Deploy keys から削除する。
+- commit の作者は汎用名（`m5pi`）。個人のメールアドレスは使わない。
+
+## 8. Mac ⇄ Pi のファイル転送・同期
+
+Mac のターミナルで実行する（Pi の画面では動かない）。`data/` は git 除外のため `scp` で送る。
+
+```
+scp -r ~/projects/m5_mini_weather/data/fixed <ユーザー名>@m5pi.local:~/m5_mini_weather/data/
+scp -r ~/projects/m5_mini_weather/data/jma_cache <ユーザー名>@m5pi.local:~/m5_mini_weather/data/
+```
+
+- 逆向き（Pi の CSV を Mac へ）: `scp -r <ユーザー名>@m5pi.local:~/m5_mini_weather/data/fixed ~/projects/m5_mini_weather/data/`
+- **Mac で作業を始める前に `git pull --ff-only`**（Pi が毎時 commit しているため）。
+
+## 9. 公開データが正しく作れるかの確認（push しない）
+
+```
+cd ~/m5_mini_weather
+~/venv/bin/python analysis/publish_web.py data/fixed --days 20261201 20261202 --out ~/pubtest
+md5sum ~/pubtest/<日付>.json      # Mac の web/data/<日付>.json と md5 -q で比べる
+```
+
+- 出力先をリポジトリの外（`~/pubtest`）にすれば、`web/data` にも git にも触れない。
+- `ImportError: libopenblas.so.0` / `libopenjp2.so.7` が出たら、`sudo apt install -y libopenblas0 libopenjp2-7 libtiff6 libwebp7 libjpeg62-turbo libfreetype6 liblcms2-2 libxcb1 libharfbuzz0b libfribidi0`。
+
+## 10. 状態をひと通り確認するコマンド（Pi）
+
+```
+date                                         # JST か
+ip -4 -br addr                               # wlan0 / eth0 の IP
+bluetoothctl show | grep -E "Powered|PowerState"
+lsusb                                        # ドングルと無線アダプタが見えるか
+df -h / ; free -m                            # ディスクとメモリ
+crontab -l | grep auto_publish
+tail -8 ~/m5_mini_weather/data/auto_publish.log
+```
+
+GitHub 側の確認（Mac）: `git fetch && git log origin/main --format='%h %an %ad %s' --date=format:'%m-%d %H:%M' -5` で、`m5pi` の commit が毎時 07 分台に並んでいれば正常。
+
+## 11. 切り替え（Mac ⇄ Pi）
+
+二重に動かさない（BLE は1接続・二重 push になる）。
+
+- **今の運用**: Pi の cron が動き、Mac の launchd は停止している。
+- Mac に戻す: Pi の `crontab -e` で該当行を `#` で無効化 → Mac で `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.masahiro.m5_mini_weather_publish.plist`。
+- Mac を止める: `launchctl bootout gui/$(id -u)/com.masahiro.m5_mini_weather_publish`、確認は `launchctl list | grep m5_mini_weather`（何も出なければ停止）。
+
+## 12. 困ったとき
+
+| 症状 | 確認・対処 |
+|---|---|
+| SSH できない | 電源・LAN／無線の状態、IP（ルーター画面）。`ssh -4`、`ssh -v`。Mac と Pi が同じネットワークか |
+| `ping` が通らない | Pi が応答しない設定のことがある。ping でなく SSH で確認する |
+| 取り込みが `CoreS3が見つからない` | CoreS3 の電源、距離、Bluefy を閉じる、Mac の launchd 停止、無線干渉 |
+| `push失敗` | デプロイキー、`git remote -v` が SSH か、`git fetch` で認証確認 |
+| 再起動後に BLE が動かない | `rfkill unblock bluetooth` → 2秒待つ → `bluetoothctl power on`。`AutoEnable=true` を確認 |
+| 再起動後に無線がつながらない | `nmcli radio` の WIFI が enabled か、自動接続が yes か |
+| ディスクがいっぱい | `df -h /`。ログ `data/auto_publish.log` が増える場合は、末尾だけ残して整理する |
