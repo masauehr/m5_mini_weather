@@ -52,7 +52,20 @@
 - 手持ち機: Raspberry Pi Model B 512MB（2014年5月購入・Bluetooth/Wi-Fi内蔵なし）。必要なもの: **USB BLEドングル（Bluetooth 4.0以上）**、LANケーブル（または Wi-Fiドングル）、新しいSD（フルサイズ）、OSは Raspberry Pi OS 32bit 軽量版を新規に書き込む。
 - 決めておく点: GitHub認証はこのリポジトリ限定のデプロイキー／Mac側launchdとの二重更新を避ける（Pi稼働中はMac側を停止）／過去のCSV（`data/fixed/`）をPiへコピー／BLEは同時1接続（Bluefyを閉じる）。
 - 方針: **まず手持ちの Pi で試し、動かなければ Pi Zero 2 W 等の購入を検討**。案B（CoreS3 が Wi-Fi で直接アップロード）は、鍵を本体に置く危険と自己加熱の懸念で見送り。
-- 状況: 2026-12-01 時点で未着手（帰宅後に起動確認から）。
+- 状況: **2026-12-02 に手持ちの Pi Model B（ARMv6）で実装・稼働開始**。毎時7分の自動更新（BLE取り込み→公開データ生成→push）が Pi の cron で動いている。Mac 側の launchd は停止済み（戻す手順は [docs/manual.md](docs/manual.md)）。
+
+### 構築の記録（Pi Model B・2026-12-02）
+
+- OS: **Raspberry Pi OS Lite 32bit（trixie）**。出荷時の古い Raspbian 8（Python 3.4）では `bleak` が動かないため書き込み直した。Imager のカスタマイズ（ホスト名・ユーザー・SSH有効・タイムゾーン・キーボード）で、画面なしで SSH 接続できる。
+- **SDカードで1回失敗**: 最初のSDは書き込み後の初回起動で `fsck` が失敗（`Filesystem still has errors`）し、`initramfs` で止まった。別のSD（128GB）で成功した。SD不良は初回起動の `(initramfs)` 画面で分かる。
+- BLEドングル: **CSR8510 系（Cambridge Silicon Radio・HCI mode）**で動作。**Bluetoothが `off-blocked`（rfkillでブロック）で起動する**ため、`sudo rfkill unblock bluetooth` のあと**2秒ほど空けて** `bluetoothctl power on` が必要（直後に実行すると `Failed to set power on` や `Opcode 0x0c03 failed: -32` が出る）。再起動後も維持するため `/etc/bluetooth/main.conf` の `AutoEnable=true` を設定し、確認済み。
+- Python: venv（`~/venv`）に `bleak`・`pandas`・`matplotlib` を入れた。**ARMv6 でも piwheels にビルド済み部品があり、ビルド不要**（数分で完了）。ただし実行にはシステムのライブラリが要る（`libopenblas0`・`libopenjp2-7` など。無いと `ImportError: libopenblas.so.0` 等）。
+- 取り込み: Mac と同じ `analysis/auto_publish.py` がそのまま動いた（当日分 858行を取得）。`publish_web.py` の出力は Mac と**バイト単位で一致**（MD5一致で確認）。必要な `data/fixed/`・`data/jma_cache/`（git除外）は `scp` で Mac から Pi へコピー。
+- GitHub認証: **このリポジトリ限定のデプロイキー（書き込み許可）**。秘密鍵は Pi の `~/.ssh/` だけに置き、`core.sshCommand` でこのリポジトリだけに使う。commit の作者は汎用名（個人のメールは使わない）。
+- 定期実行: cron（`7 * * * *`）。ログは `data/auto_publish.log`。**crontab の編集では、貼り付けで末尾の `>&1` が欠ける・先頭の `7` が空白になる事故があった**。コマンドで登録し直し、`crontab -l` の先頭と末尾を確認する。
+- 夜間の自動更新（04:07〜08:07 の5回）が欠けなく成功した。再起動後も Bluetooth と cron が復帰することを確認した。
+- 無線LAN: Buffalo WLI-UC-GNM（Ralink RT8070・2.4GHzのみ）の USB アダプタで接続した。**NetworkManager の無線が既定で `disabled`**（`sudo nmcli radio wifi on`）。再起動後の自動接続は確認済み。**無線とBLEは同じ2.4GHz帯のため、取り込みの成功率を見る**。有線を外した状態（無線のみ）で、2026-12-02 10:07 の自動更新が成功した（1回のみ・干渉の有無は数日の成功率で判断する）。
+- 運用の注意: **Mac側との二重更新を避ける**。`data/fixed/PAUSE`（公開を止める印）は、**取り込んでいる機器（今は Pi）の `data/fixed/` に作る**。移動観測の日に止める場合は Pi 側で作る。
 
 ## Phase 4: 防水・屋外化（**将来**・固定設置用）
 
