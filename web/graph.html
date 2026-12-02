@@ -142,7 +142,8 @@ function series(day, key, dev) {
   return out;
 }
 
-function draw(canvas, ss, dev, unit, bands, range, view, nlines) {
+const GAP_SEC = 30 * 60; // 折れ線を切る欠測の長さ（秒）
+function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
@@ -193,10 +194,11 @@ function draw(canvas, ss, dev, unit, bands, range, view, nlines) {
   });
   ss.forEach(s => { // 折れ線（欠測で途切れさせる）
     g.strokeStyle = cssVar(COLORS[s.name] || "--home"); g.lineWidth = s.name === "自宅" ? 1.4 : 1.8;
-    g.beginPath(); let pen = false;
+    g.beginPath(); let pen = false, lastX = null;
     s.pts.forEach(p => {
       if (p.y === null) { pen = false; return; }
-      pen ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)); pen = true;
+      if (pen && p.x - lastX > GAP_SEC) pen = false; // 30分以上空いたら繋がない（電源断などの欠測を直線で補間しない）
+      pen ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)); pen = true; lastX = p.x;
     });
     g.stroke();
   });
