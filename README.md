@@ -24,6 +24,30 @@ CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析�
         └─ SDカード（1分ごとにCSV保存・転送が切れても欠測しない）
 ```
 
+### 常時取り込み・公開グラフの自動更新（Raspberry Pi Model B）
+
+2026-12-02 から、公開グラフの自動更新は **Raspberry Pi Model B**（ARMv6・Raspberry Pi OS Lite 32bit）が担当する。Mac が手元になくても、1時間ごとに取り込み〜公開まで回る。
+
+```text
+CoreS3 ──(BLE)──▶ Raspberry Pi Model B ──(cron 毎時7分)──▶ analysis/auto_publish.py
+ (SDにも保存)      USB: Bluetoothドングル(CSR8510系)              │
+                        Wi-Fiアダプタ(2.4GHz)                    ├─ publish_web.py で web/data/ を生成
+                                                                 └─ git commit・push（専用デプロイキー）
+                                                                          │
+                                                                          ▼
+                                                      GitHub Pages（web/graph.html）
+```
+
+| 役割 | 機材・仕組み |
+|---|---|
+| 取り込み | Pi に挿した USB Bluetooth ドングルから BLE で CoreS3 に接続（bleak） |
+| 実行 | Pi の cron（毎時7分）。Mac の launchd は停止（戻す手順は [docs/manual.md](docs/manual.md)） |
+| 通信 | 無線LAN（2.4GHz）。BLE と帯域が重なるため、取り込み成功率を観察中 |
+| 公開 | Pi 専用の GitHub デプロイキーで `web/data/` を push |
+| 注意 | BLE は同時に1接続のみ（Bluefy・Mac と同時に使えない）。Mac で作業する前に `git pull` |
+
+操作（SSH・無線LAN・Bluetooth・確認・復旧）は [docs/raspberry_pi.md](docs/raspberry_pi.md)、構築の記録は [plan.md](plan.md) を参照。
+
 | ディレクトリ / ファイル | 内容 |
 |---|---|
 | [plan.md](plan.md) | フェーズ別ロードマップ・完了条件 |
