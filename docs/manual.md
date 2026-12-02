@@ -72,3 +72,4 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - 2026-11-30: 公開グラフの注記ラベルが重なる場合、下の段にずらして表示するよう修正（1日表示で隣り合う帯の文字が重なっていた）。
 - 2026-12-01: Raspberry Pi での常時取り込み（Macが離れていても自動公開）を検討開始。手持ちの Pi Model B で試す方針（plan.md 参照）。
 - 2026-12-02: Raspberry Pi Model B（ARMv6・Raspberry Pi OS Lite 32bit）で BLE 取り込み→公開データ生成→push を実装し、cron（毎時7分）で稼働開始。Mac の launchd は停止。公開データは Mac と同一（MD5一致）。無線LAN（USBアダプタ・2.4GHz）への切替も実施し、無線のみで自動更新が成功（干渉の有無は数日の成功率で確認）。
+- 2026-12-02: README に Raspberry Pi Model B を組み合わせたシステム構成（図・役割表）を追記。電源の繋ぎかえ（シャットダウン→再接続）後も、無線LAN・Bluetooth・cron が自動復帰することを確認。

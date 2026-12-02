@@ -76,6 +76,14 @@ CoreS3 ──(BLE)──▶ Raspberry Pi Model B ──(cron 毎時7分)──�
 - 外部サービスのキー・Wi-Fiパスワードは `.env` / `secrets.h`（コミット禁止）に分離。
 - 気圧変化などの判定基準は暫定値として扱い、**医療・防災の判断には使わない**。
 
+## 履歴
+
+詳しい履歴は [docs/manual.md](docs/manual.md) の「更新履歴」を参照。
+
+- 2026-11-29: CoreS3 到着。実機で取得・SD保存・BLE転送を確認。固定観測を開始し、公開グラフを自動更新（Mac の launchd）
+- 2026-11-30: 移動式（持ち歩き）の観測に移行
+- 2026-12-02: 自動更新を Raspberry Pi Model B（cron・無線LAN）へ移行。Mac の launchd は停止
+
 ## ライセンス
 
 未設定（決定したら LICENSE を追加する）。
