@@ -8,7 +8,7 @@ M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所
 > 状態: 2026-11-29 に実機で Phase 1〜2（取得・SD保存・BLE転送）を確認し、公開グラフを1時間ごとに自動更新中。解析スクリプトは実測データでも動作確認済み（品質チェック: 欠測0）。移動観測は開始したばかり。自己加熱の評価は継続中。
 > 計画の詳細は [plan.md](plan.md)、機材は [docs/hardware.md](docs/hardware.md) を参照。
 
-![M5Stack CoreS3 と ENV III（実機）](docs/images/m5_device.jpg)
+![M5Stack CoreS3・ENV III と Raspberry Pi Model B（実機）](docs/images/m5_device.jpg)
 
 ## 目的
 
