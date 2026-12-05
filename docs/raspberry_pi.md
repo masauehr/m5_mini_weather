@@ -141,6 +141,8 @@ cd ~/m5_mini_weather
 
 取り込んだ電池残量が **90%未満で、30分前より減っている**と Slack へ通知する（`analysis/battery_alert.py`）。USB給電が止まったことに、停止前に気づくため。90%・50%・20%を下回った時に各1回。95%以上に戻るとリセット。取り込みが1時間ごとなので、通知は最大で約1時間遅れる。CoreS3 が見つからない回は判定しない。
 
+2026-12-05 に設定し、テストの受信を確認した。通知先は通知専用の非公開チャンネル（`m5-通知`）、Slack アプリも通知専用に新規作成する（ほかの用途のアプリは変えない）。作り方: Create New App →「From scratch」の下の Pick features → 権限は追加せず Create Anyway → Incoming Webhooks を On → Add New Webhook で投稿先を選ぶ → URL を Copy。
+
 設定（Pi に SSH して実行。**Webhook URL は秘密情報。コミット・共有しない**）:
 
 ```bash
