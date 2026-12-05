@@ -71,6 +71,8 @@ const COLORS = { home:"--home", 那覇:"--naha", 糸数:"--ito" };
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const $ = id => document.getElementById(id);
 let cur = null; // 表示中の日のデータ
+let prevData = null; // 表示中の日の前日（暦）のデータ。無ければ null
+let dayList = []; // 公開している日（YYYYMMDD）
 let notes = []; // 注記（data/notes.json）。{date, start, end, label}
 
 let normals = null; // 平年値（data/normals.json）
@@ -78,16 +80,24 @@ let nmode = 0; // 0=平年値を点線で重ねる（既定） / 1=平年値と�
 let mode = "day"; // 表示範囲: day / latest / 0,6 / 6,12 / 12,18 / 18,24
 const VIEWS = [["day", "1日"], ["latest", "最新6時間"], ["0,6", "0〜6時"], ["6,12", "6〜12時"], ["12,18", "12〜18時"], ["18,24", "18〜24時"]];
 
-// 表示範囲（0時からの秒）を返す。最新6時間は自宅の最後の記録の直前6時間
+// 表示範囲（0時からの秒）を返す。最新6時間は自宅の最後の記録の直前6時間。
+// 前日のデータがあれば 0 時をまたぐ（負の秒＝前日）
 function viewRange() {
   if (mode === "day") return { a: 0, b: 86400 };
   if (mode === "latest") {
     const t = cur && cur.home.t.length ? cur.home.t[cur.home.t.length - 1] : 86400;
     const b = Math.min(86400, Math.ceil((t + 1) / 600) * 600);
-    return { a: Math.max(0, b - 21600), b };
+    return { a: prevData ? b - 21600 : Math.max(0, b - 21600), b };
   }
   const [h0, h1] = mode.split(",").map(Number);
   return { a: h0 * 3600, b: h1 * 3600 };
+}
+
+// 表示範囲に含まれる日を [{day, off:秒のずれ}] で返す。off は前日なら -86400
+function parts(view) {
+  const out = [{ day: cur, off: 0 }];
+  if (view.a < 0 && prevData) out.unshift({ day: prevData, off: -86400 });
+  return out;
 }
 
 // 平年値（基準）を返す。無ければ null
@@ -143,7 +153,7 @@ function series(day, key, dev) {
 }
 
 const GAP_SEC = 30 * 60; // 折れ線を切る欠測の長さ（秒）
-function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
+function draw(canvas,ss, dev, unit, bands, ranges, view, nlines) {
   const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   const g = canvas.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
@@ -151,7 +161,7 @@ function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
   let lo = Infinity, hi = -Infinity;
   ss.forEach(s => s.pts.forEach(p => { if (p.y !== null && p.x >= view.a && p.x <= view.b) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); } }));
   if (!isFinite(lo)) { g.fillStyle = cssVar("--sub"); g.fillText("データなし", L, h / 2); return; }
-  if (range) { lo = Math.min(lo, range.lo); hi = Math.max(hi, range.hi); }
+  (ranges || []).forEach(r => { lo = Math.min(lo, r.lo); hi = Math.max(hi, r.hi); });
   (nlines || []).forEach(n => { lo = Math.min(lo, n.y); hi = Math.max(hi, n.y); });
   if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
@@ -170,13 +180,18 @@ function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
   for (let hh = Math.ceil(view.a / 3600 / tick) * tick; hh * 3600 <= view.b; hh += tick) { // 縦罫線
     const x = X(hh * 3600);
     g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
+    const midnight = view.a < 0 && hh === 0; // 日の境目は濃い線にして日付を添える
+    if (midnight) { g.save(); g.strokeStyle = cssVar("--sub"); g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke(); g.restore(); }
     g.textAlign = hh * 3600 >= view.b ? "right" : hh * 3600 <= view.a ? "left" : "center";
-    g.fillText(hh + "時", x, h - 6);
+    const text = (midnight ? md(cur.date) + " " : "") + (hh + 24) % 24 + "時";
+    let tx = x;
+    if (midnight) { g.textAlign = "center"; const half = g.measureText(text).width / 2; tx = Math.max(half, Math.min(w - half, x)); } // 端で文字が切れないように寄せる
+    g.fillText(text, tx, h - 6);
   }
   g.save(); g.beginPath(); g.rect(L, T, w - L - R, h - T - B); g.clip(); // 帯・折れ線は描画領域の内側だけ
-  if (range) { // 平年の日最低〜日最高（灰色の帯）
-    g.globalAlpha = 0.55; g.fillStyle = cssVar("--grid"); g.fillRect(L, Y(range.hi), w - L - R, Y(range.lo) - Y(range.hi)); g.globalAlpha = 1;
-  }
+  (ranges || []).forEach(r => { // 平年の日最低〜日最高（灰色の帯）
+    g.globalAlpha = 0.55; g.fillStyle = cssVar("--grid"); g.fillRect(X(r.x0), Y(r.hi), X(r.x1) - X(r.x0), Y(r.lo) - Y(r.hi)); g.globalAlpha = 1;
+  });
   const labelEnds = []; // 注記ラベルの右端。前のラベルと重なるときは下の段に描く
   (bands || []).slice().sort((p, q) => p.s - q.s).forEach(b => { // 注記の帯（屋外など）。折れ線の下に薄く描く
     const x0 = X(b.s), x1 = X(b.e);
@@ -189,7 +204,7 @@ function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
   });
   (nlines || []).forEach(n => { // 平年値の点線（系列と同じ色）
     g.strokeStyle = cssVar(n.color); g.lineWidth = 1.5; g.setLineDash([6, 4]); g.globalAlpha = 0.9;
-    g.beginPath(); g.moveTo(X(view.a), Y(n.y)); g.lineTo(X(view.b), Y(n.y)); g.stroke();
+    g.beginPath(); g.moveTo(X(n.x0), Y(n.y)); g.lineTo(X(n.x1), Y(n.y)); g.stroke();
     g.setLineDash([]); g.globalAlpha = 1;
   });
   ss.forEach(s => { // 折れ線（欠測で途切れさせる）
@@ -207,15 +222,36 @@ function draw(canvas,ss, dev, unit, bands, range, view, nlines) {
   canvas._nl = nlines || [];
 }
 
+// 日ごとの系列（平年値との差は日ごとの基準）を、時刻をずらして1本につなぐ
+function joinSeries(ps, key, dev) {
+  const out = [];
+  ps.forEach(({ day, off }) => series(day, key, dev).forEach(s => {
+    let t = out.find(o => o.name === s.name);
+    if (!t) { t = { name: s.name, pts: [] }; out.push(t); }
+    t.pts.push(...s.pts.map(p => ({ x: p.x + off, y: p.y })));
+  }));
+  return out;
+}
+
 // その日の注記を「0時からの秒」の帯にする
 function bandsOf(date) {
   const sec = t => { const [h, m] = t.split(":").map(Number); return h * 3600 + m * 60; };
   return notes.filter(n => n.date === date).map(n => ({ s: sec(n.start), e: sec(n.end), label: n.label }));
 }
 
+// "2026-12-05" → "12/5"
+function md(date) { return `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`; }
+
+// 表示中の日の0時からの秒 → "HH:MM"（負なら前日の時刻）
+function hm(sec) {
+  const s = sec < 0 ? sec + 86400 : sec;
+  return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+}
+
 function render() {
   if (!cur) return;
   const view = viewRange();
+  const ps = parts(view);
   document.querySelectorAll('#zoom button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
   const dev = nmode === 1;
   document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === nmode));
@@ -226,9 +262,24 @@ function render() {
   $("u2").textContent = dev ? "%（那覇の月平年値との差）" : none ? "%" : "%（点線＝那覇の月平年値）";
   $("u3").textContent = dev ? "hPa（那覇の月平年値との差）" : none ? "hPa（那覇のみ）" : "hPa（点線＝那覇の月平年値・那覇のみ）";
   const miss = ["那覇", "糸数"].filter(n => !cur.amedas[n]);
-  $("msg").textContent = miss.length ? `${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。` : "";
+  const msgs = [];
+  if (ps.length > 1) msgs.push(`${md(prevData.date)} ${hm(view.a)} 〜 ${md(cur.date)} ${hm(view.b)} を表示しています。`);
+  if (miss.length) msgs.push(`${miss.join("・")}のアメダスデータはこの日は取得できていません（過去約1週間強のみ取得可能）。`);
+  $("msg").textContent = msgs.join(" ");
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
-    const ss = series(cur, k, dev); $(id)._ss = ss; draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bandsOf(cur.date), k === "temp" && !none ? tempBand(cur.date, dev) : null, view, nmode === 0 ? normalLines(cur.date, k) : []);
+    const ss = joinSeries(ps, k, dev); $(id)._ss = ss;
+    const bands = [], ranges = [], nlines = [];
+    ps.forEach(({ day, off }) => {
+      const x0 = Math.max(view.a, off), x1 = Math.min(view.b, off + 86400); // その日が表示範囲を占める区間
+      bandsOf(day.date).forEach(b => {
+        const s = Math.max(b.s + off, view.a), e = b.e + off;
+        if (e > view.a && s < view.b) bands.push({ s, e, label: b.label });
+      });
+      const r = k === "temp" && !none ? tempBand(day.date, dev) : null;
+      if (r) ranges.push({ ...r, x0, x1 });
+      if (nmode === 0) normalLines(day.date, k).forEach(n => nlines.push({ ...n, x0, x1 }));
+    });
+    draw($(id), ss, dev, k === "pressure" ? "hPa" : "", bands, ranges, view, nlines);
   });
 }
 
@@ -236,20 +287,27 @@ function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一
   const c = ev.currentTarget; if (!c._geo || !c._ss) return;
   const r = c.getBoundingClientRect(), { L, R, w, a, b } = c._geo;
   const sec = Math.max(a, Math.min(b, a + (ev.clientX - r.left - L) / (w - L - R) * (b - a)));
-  const hh = String(Math.floor(sec / 3600)).padStart(2, "0"), mm = String(Math.floor(sec % 3600 / 60)).padStart(2, "0");
-  const parts = c._ss.map(s => {
+  const when = (a < 0 && prevData ? md(sec < 0 ? prevData.date : cur.date) + " " : "") + hm(sec);
+  const vals = c._ss.map(s => {
     let best = null, bd = 1e9;
     s.pts.forEach(p => { const d = Math.abs(p.x - sec); if (d < bd && p.y !== null) { bd = d; best = p; } });
     return best && bd <= 900 ? `${s.name} ${best.y.toFixed(1)}` : `${s.name} －`;
   });
-  const nl = (c._nl || []).map(n => `${n.name}の平年値 ${n.y.toFixed(1)}`);
-  $("tip").textContent = `${hh}:${mm}　` + parts.join("　") + (nl.length ? "　｜　" + nl.join("　") : "");
+  const nl = (c._nl || []).filter(n => sec >= n.x0 && (sec < n.x1 || n.x1 === b)).map(n => `${n.name}の平年値 ${n.y.toFixed(1)}`);
+  $("tip").textContent = `${when}　` + vals.join("　") + (nl.length ? "　｜　" + nl.join("　") : "");
 }
 
 async function load(day) {
   try {
     const r = await fetch(`data/${day}.json`, { cache: "no-cache" });
-    cur = await r.json(); render();
+    const data = await r.json();
+    // 前日（暦）が公開されていれば読み込む（最新6時間が日をまたぐときに使う）
+    const p = new Date(Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6) - 1)).toISOString().slice(0, 10).replace(/-/g, "");
+    let before = null;
+    if (dayList.includes(p)) {
+      try { before = await (await fetch(`data/${p}.json`, { cache: "no-cache" })).json(); } catch (e) { before = null; }
+    }
+    cur = data; prevData = before; render();
   } catch (e) { $("msg").textContent = "データを読み込めませんでした: " + day; }
 }
 
@@ -260,6 +318,7 @@ async function init() {
   try { normals = await (await fetch("data/normals.json")).json(); } catch (e) { normals = null; }
   try { notes = await (await fetch("data/notes.json", { cache: "no-cache" })).json(); } catch (e) { notes = []; }
   const days = idx.days.slice().sort();
+  dayList = days;
   if (!days.length) { $("msg").textContent = "公開データがまだありません。"; return; }
   const sel = $("day");
   days.forEach(d => { const o = document.createElement("option"); o.value = d; o.textContent = `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`; sel.appendChild(o); });
