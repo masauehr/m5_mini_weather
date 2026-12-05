@@ -137,6 +137,21 @@ cd ~/m5_mini_weather
 - 公開を止める: `touch ~/m5_mini_weather/data/fixed/PAUSE`（削除で再開）。**取り込んでいる機器（Pi）側に作る**。
 - 一時的に止める: `crontab -e` で行頭に `#` を付ける。
 
+### 電池低下の Slack 通知
+
+取り込んだ電池残量が **90%未満で、30分前より減っている**と Slack へ通知する（`analysis/battery_alert.py`）。USB給電が止まったことに、停止前に気づくため。90%・50%・20%を下回った時に各1回。95%以上に戻るとリセット。取り込みが1時間ごとなので、通知は最大で約1時間遅れる。CoreS3 が見つからない回は判定しない。
+
+設定（Pi に SSH して実行。**Webhook URL は秘密情報。コミット・共有しない**）:
+
+```bash
+cd ~/m5_mini_weather && git pull --rebase
+nano .env            # SLACK_WEBHOOK_URL=（Slackの Incoming Webhook のURL） の1行を書く
+chmod 600 .env
+~/venv/bin/python analysis/battery_alert.py --test   # 「送信しました」とSlackに届けばよい
+```
+
+止めるときは `.env` の行を消す。通知の状態は `data/battery_alert.json`（消すと次の条件成立で再通知）。
+
 ## 7. GitHub への push（デプロイキー）
 
 ```

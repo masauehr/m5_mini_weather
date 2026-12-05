@@ -17,6 +17,8 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import battery_alert
+
 ROOT = Path(__file__).resolve().parent.parent
 FIXED = ROOT / "data" / "fixed"
 LOCK = ROOT / "data" / ".auto_publish.lock"
@@ -100,6 +102,8 @@ def main():
     for day, text in got.items():
         (FIXED / f"{day}.csv").write_text(text, encoding="utf-8")
         log(f"{day}: {len(text.splitlines()) - 1}行を取り込み")
+
+    battery_alert.check(got.values(), log)  # 電池が減り続けていればSlackへ通知（失敗しても続行）
 
     py = sys.executable
     r = run([py, "analysis/publish_web.py", str(FIXED), "--days", *got.keys()])

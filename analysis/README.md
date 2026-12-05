@@ -31,6 +31,7 @@ python3 -m venv ../.venv && ../.venv/bin/pip install -r requirements.txt
 | `loader.py` | CSV結合の共通処理 |
 | `quality.py` | 欠測区間（`interval_s` 列があれば直前の行の記録間隔で判定。間隔が混在しても正しく数える）・取得率・読み取り失敗・範囲外・スパイク候補・重複の検出 |
 | `interval_study.py` | 記録間隔を粗くしたときの影響（ノイズ・10分平均の誤差・日最高の見落とし）を10秒間隔のデータから見積もる。結果は docs/data_format.md「記録周期の選び方」 |
+| `battery_alert.py` | 電池が90%未満で減り続けているとき Slack へ通知（`auto_publish.py` が呼ぶ。`.env` の `SLACK_WEBHOOK_URL` が無ければ何もしない。`--test` で接続確認） |
 | `segments.py` | マーク（mark列）で記録を区間に分け、区間ごとの統計表と図を出す。移動式で場所ごとに比べる用 |
 | `compare_jma.py` | 最寄りのAMeDAS（10分値）と突き合わせる。気温・湿度・気圧のバイアス/差の標準偏差/RMSE/相関と、時刻別の気温差（日射・自己加熱の確認）をグラフ化 |
 | `publish_web.py` | **公開用**グラフデータの生成。固定観測（自宅）の実測値（記録間隔どおり）＋AMeDAS 那覇(91197)・糸数(91241)の10分値を `web/data/` の日別JSONにする。載せる日を `--days`/`--from --to` で必ず明示（持ち歩きの日は原則載せない（載せる場合は注記の帯を付ける））。`web/graph.html` が読む |
