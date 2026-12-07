@@ -26,6 +26,9 @@
   .card h2 { font-size:15px; margin:0 0 2px 4px; }
   canvas { width:100%; height:200px; display:block; touch-action:pan-y; }
   #tip { min-height:22px; font-size:13px; margin:4px 0 0 4px; color:var(--sub); }
+  /* 線の上にカーソルがあるときだけ出す値のラベルと点 */
+  .ptip { position:fixed; z-index:10; pointer-events:none; display:none; background:var(--fg); color:var(--bg); font-size:12px; padding:3px 8px; border-radius:6px; white-space:nowrap; transform:translate(-50%, calc(-100% - 10px)); }
+  .pdot { position:fixed; z-index:10; pointer-events:none; display:none; width:10px; height:10px; border-radius:50%; border:2px solid var(--bg); transform:translate(-50%, -50%); }
   .note { font-size:13px; color:var(--sub); }
   a { color:var(--naha); }
 </style>
@@ -54,6 +57,7 @@
 <div class="card"><h2>湿度 <span class="sub" id="u2">%</span></h2><canvas id="c_humidity"></canvas></div>
 <div class="card"><h2>気圧 <span class="sub" id="u3">hPa（那覇のみ）</span></h2><canvas id="c_pressure"></canvas></div>
 <div id="tip">グラフをなぞると値が表示されます。</div>
+<div class="ptip" id="ptip"></div><div class="pdot" id="pdot"></div>
 
 <p class="note">
   <b>平年値の基準</b>（気象庁・1991〜2020年の平年値。「重ねる」では点線、「差」では基準として使います）:
@@ -218,7 +222,7 @@ function draw(canvas,ss, dev, unit, bands, ranges, view, nlines) {
     g.stroke();
   });
   g.restore();
-  canvas._geo = { L, R, w, X, a: view.a, b: view.b };
+  canvas._geo = { L, R, T, B, w, h, X, Y, a: view.a, b: view.b };
   canvas._nl = nlines || [];
 }
 
@@ -268,6 +272,7 @@ function render() {
   $("msg").textContent = msgs.join(" ");
   [["temp", "c_temp"], ["humidity", "c_humidity"], ["pressure", "c_pressure"]].forEach(([k, id]) => {
     const ss = joinSeries(ps, k, dev); $(id)._ss = ss;
+    $(id)._unit = { temp: "℃", humidity: "%", pressure: "hPa" }[k]; $(id)._dev = dev; // 値のラベル用
     const bands = [], ranges = [], nlines = [];
     ps.forEach(({ day, off }) => {
       const x0 = Math.max(view.a, off), x1 = Math.min(view.b, off + 86400); // その日が表示範囲を占める区間
@@ -287,7 +292,7 @@ function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一
   const c = ev.currentTarget; if (!c._geo || !c._ss) return;
   const r = c.getBoundingClientRect(), { L, R, w, a, b } = c._geo;
   const sec = Math.max(a, Math.min(b, a + (ev.clientX - r.left - L) / (w - L - R) * (b - a)));
-  const when = (a < 0 && prevData ? md(sec < 0 ? prevData.date : cur.date) + " " : "") + hm(sec);
+  const when = whenOf(sec, a);
   const vals = c._ss.map(s => {
     let best = null, bd = 1e9;
     s.pts.forEach(p => { const d = Math.abs(p.x - sec); if (d < bd && p.y !== null) { bd = d; best = p; } });
@@ -295,7 +300,60 @@ function onMove(ev) { // 指/ポインタ位置の時刻に最も近い値を一
   });
   const nl = (c._nl || []).filter(n => sec >= n.x0 && (sec < n.x1 || n.x1 === b)).map(n => `${n.name}の平年値 ${n.y.toFixed(1)}`);
   $("tip").textContent = `${when}　` + vals.join("　") + (nl.length ? "　｜　" + nl.join("　") : "");
+  pointLabel(c, ev.clientX - r.left, ev.clientY - r.top, r, ev.pointerType === "touch" ? 16 : 8);
 }
+
+// 秒 → 表示用の時刻（日をまたぐ表示では日付も付ける）
+function whenOf(sec, a) {
+  return (a < 0 && prevData ? md(sec < 0 ? prevData.date : cur.date) + " " : "") + hm(sec);
+}
+
+// 点 (mx,my) と線分 (x1,y1)-(x2,y2) の距離（画面の px）
+function segDist(mx, my, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / len)) : 0;
+  return Math.hypot(mx - (x1 + t * dx), my - (y1 + t * dy));
+}
+
+// カーソルが線から tol px 以内なら、いちばん近い線の値をラベルで出す。離れたら消す
+function pointLabel(c, mx, my, rect, tol) {
+  const g = c._geo;
+  let best = null;
+  const take = (d, hit) => { if (d <= tol && (!best || d < best.d)) best = { d, ...hit }; };
+  if (mx >= g.L && mx <= g.w - g.R && my >= g.T && my <= g.h - g.B) {
+    c._ss.forEach(s => { // 実測・アメダスの折れ線（欠測で切れた所は繋がない）
+      let prev = null;
+      s.pts.forEach(p => {
+        if (p.y === null) { prev = null; return; }
+        const cur = { p, px: g.X(p.x), py: g.Y(p.y) };
+        if (prev && p.x - prev.p.x <= GAP_SEC) {
+          const d = segDist(mx, my, prev.px, prev.py, cur.px, cur.py);
+          const near = Math.abs(mx - prev.px) < Math.abs(mx - cur.px) ? prev : cur; // 値は近い方の記録
+          take(d, { name: s.name, y: near.p.y, sec: near.p.x, px: near.px, py: near.py, color: COLORS[s.name] || "--home" });
+        } else {
+          take(Math.hypot(mx - cur.px, my - cur.py), { name: s.name, y: p.y, sec: p.x, px: cur.px, py: cur.py, color: COLORS[s.name] || "--home" });
+        }
+        prev = cur;
+      });
+    });
+    (c._nl || []).forEach(n => { // 平年値の点線
+      if (mx < g.X(n.x0) || mx > g.X(n.x1)) return;
+      const py = g.Y(n.y);
+      take(Math.abs(my - py) + 0.5, { name: n.name + "の平年値", y: n.y, sec: null, px: mx, py, color: n.color });
+    });
+  }
+  const tip = $("ptip"), dot = $("pdot");
+  if (!best) { tip.style.display = dot.style.display = "none"; return; }
+  const v = (c._dev && best.y > 1e-9 ? "+" : "") + best.y.toFixed(1) + c._unit;
+  tip.textContent = `${best.name} ${v}` + (best.sec === null ? "" : `　${whenOf(best.sec, g.a)}`);
+  const x = rect.left + best.px, y = rect.top + best.py;
+  tip.style.display = dot.style.display = "block";
+  dot.style.left = x + "px"; dot.style.top = y + "px"; dot.style.background = cssVar(best.color);
+  const half = tip.offsetWidth / 2; // 画面の端で切れないように寄せる
+  tip.style.left = Math.max(half + 4, Math.min(innerWidth - half - 4, x)) + "px"; tip.style.top = y + "px";
+}
+
+function hidePointLabel() { $("ptip").style.display = $("pdot").style.display = "none"; }
 
 async function load(day) {
   try {
@@ -329,8 +387,9 @@ async function init() {
   $("next").onclick = () => { sel.selectedIndex++; go(); };
   document.querySelectorAll('#mode button').forEach(b => { b.onclick = () => { nmode = Number(b.dataset.d); render(); }; });
   VIEWS.forEach(([m, label]) => { const b = document.createElement("button"); b.textContent = label; b.dataset.m = m; b.onclick = () => { mode = m; render(); }; $("zoom").appendChild(b); });
-  ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); });
-  addEventListener("resize", render);
+  ["c_temp", "c_humidity", "c_pressure"].forEach(id => { $(id).addEventListener("pointermove", onMove); $(id).addEventListener("pointerdown", onMove); $(id).addEventListener("pointerleave", hidePointLabel); });
+  addEventListener("resize", () => { hidePointLabel(); render(); });
+  addEventListener("scroll", hidePointLabel, { passive: true });
   go();
 }
 init();
