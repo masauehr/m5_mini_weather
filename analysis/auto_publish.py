@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import battery_alert
+import heartbeat
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXED = ROOT / "data" / "fixed"
@@ -27,7 +28,11 @@ CTL = "cfb36b51-d385-497f-ad44-3f4b9bf0e9b6"
 LOG = "d6ee814f-18a7-4682-9420-06a34fc0a78a"
 
 
+LAST = []  # 最後に出したログ。失敗の理由として Slack 通知に使う
+
+
 def log(msg):
+    LAST[:] = [msg]
     print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {msg}", flush=True)
 
 
@@ -66,10 +71,20 @@ def run(cmd, **kw):
 
 
 def main():
+    """実行の終わりに、生存確認の合図と、続けて失敗したときの通知を行う（heartbeat.py）。"""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-push", action="store_true", help="commitまででpushしない")
     args = ap.parse_args()
+    try:
+        code = publish(args)
+    except BaseException:
+        heartbeat.finish(1, "予期しないエラー", log)
+        raise
+    heartbeat.finish(code, LAST[0] if LAST else "", log)
+    return code
 
+
+def publish(args):
     FIXED.mkdir(parents=True, exist_ok=True)
     if (FIXED / "PAUSE").exists():
         log("PAUSE があるため何もしない（持ち歩き試験中など）")
