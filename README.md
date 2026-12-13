@@ -3,9 +3,9 @@
 > 詳しくは [docs/manual.md](docs/manual.md) を参照。Raspberry Pi での常時取り込みの操作（SSH・無線LAN・Bluetooth・確認）は [docs/raspberry_pi.md](docs/raspberry_pi.md)。
 
 M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所。
-気温・湿度・気圧を測り、**スマホへ転送**して**データ解析**に使う。屋内の固定観測（2026-11-29〜）で動作を確かめ、**2026-11-30 から移動式（持ち歩き）**の観測に移行した。将来は**防水仕様**の固定観測機に拡張する。
+気温・湿度・気圧を測り、**スマホへ転送**して**データ解析**に使う。**当面（長い期間）は、自宅の室内に固定して観測する**（2026-11-29〜）。持ち歩き（移動式）と、防水仕様の屋外設置は、必要になったときの将来の使い方として文書に残してある。
 
-> 状態: 2026-11-29 に実機で Phase 1〜2（取得・SD保存・BLE転送）を確認し、公開グラフを1時間ごとに自動更新中。解析スクリプトは実測データでも動作確認済み（品質チェック: 欠測0）。移動観測は開始したばかり。自己加熱の評価は継続中。
+> 状態: 2026-11-29 に実機で Phase 1〜2（取得・SD保存・BLE転送）を確認し、公開グラフを1時間ごとに自動更新中。解析スクリプトは実測データでも動作確認済み（品質チェック: 欠測0）。運用は屋内の固定観測（Raspberry Pi が毎時取り込み）。自己加熱の評価は継続中。
 > 計画の詳細は [plan.md](plan.md)、機材は [docs/hardware.md](docs/hardware.md) を参照。
 
 ![M5Stack CoreS3・ENV III と Raspberry Pi Model B（実機）](docs/images/m5_device.jpg)
@@ -14,7 +14,7 @@ M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所
 
 1. まず **データ取得** を確実に実現する（CoreS3 + ENV III → SD保存 + スマホ転送）
 2. 取得データを **解析** する（気圧変化・日変化・気象庁/AMeDAS との比較）
-3. 将来、**防水・日射遮蔽** を施した屋外設置機へ拡張する
+3. 当面は**室内で長期に固定観測**し、データを貯める。必要になれば、持ち歩き（移動式）や**防水・日射遮蔽** を施した屋外設置機へ拡張する（将来）
 
 ## 構成
 
@@ -55,7 +55,7 @@ CoreS3 ──(BLE)──▶ Raspberry Pi Model B ──(cron 毎時7分)──�
 | [docs/data_format.md](docs/data_format.md) | 測定値・CSV・BLEの仕様 |
 | [docs/sensor_accuracy.md](docs/sensor_accuracy.md) | ENV III（SHT30・QMP6988）の精度。メーカー資料・ネット情報の調査結果、自己加熱、実測との対応 |
 | [docs/monitoring.md](docs/monitoring.md) | 見守りと通知の全体像（電池低下・公開の連続失敗・Pi 停止の3種）。healthchecks.io の説明、選んだ理由、通知が来たときの対処 |
-| [docs/portable.md](docs/portable.md) | 移動式（持ち歩き）運用の注意と課題（最初の運用形態） |
+| [docs/portable.md](docs/portable.md) | 移動式（持ち歩き）運用の注意と課題（**将来・参考**。2026-11-30 に試した記録） |
 | [docs/waterproof.md](docs/waterproof.md) | 防水・日射対策の設計メモ（将来の固定設置用） |
 | [docs/references.md](docs/references.md) | 参考記事・公式資料 |
 | `firmware/` | CoreS3 のファームウェア（PlatformIO。取得・SD保存・BLE） |
@@ -82,7 +82,8 @@ CoreS3 ──(BLE)──▶ Raspberry Pi Model B ──(cron 毎時7分)──�
 詳しい履歴は [docs/manual.md](docs/manual.md) の「更新履歴」を参照。
 
 - 2026-11-29: CoreS3 到着。実機で取得・SD保存・BLE転送を確認。固定観測を開始し、公開グラフを自動更新（Mac の launchd）
-- 2026-11-30: 移動式（持ち歩き）の観測に移行
+- 2026-11-30: 移動式（持ち歩き）の観測を試した
+- 2026-12-13: 運用方針を整理。当面は自宅の室内に固定して長期観測。移動式・屋外化は将来の参考扱いに
 - 2026-12-02: 自動更新を Raspberry Pi Model B（cron・無線LAN）へ移行。Mac の launchd は停止
 
 ## ライセンス
