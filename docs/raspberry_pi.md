@@ -242,8 +242,8 @@ GitHub 側の確認（Mac）: `git fetch && git log origin/main --format='%h %an
 二重に動かさない（BLE は1接続・二重 push になる）。
 
 - **今の運用**: Pi の cron が動き、Mac の launchd は停止している。
-- Mac に戻す: Pi の `crontab -e` で該当行を `#` で無効化 → Mac で `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.masahiro.m5_mini_weather_publish.plist`。
-- Mac を止める: `launchctl bootout gui/$(id -u)/com.masahiro.m5_mini_weather_publish`、確認は `launchctl list | grep m5_mini_weather`（何も出なければ停止）。
+- Mac に戻す: Pi の `crontab -e` で該当行を `#` で無効化 → Mac で plist の名前を戻す（`mv ~/Library/LaunchAgents/com.masahiro.m5_mini_weather_publish.plist.disabled ~/Library/LaunchAgents/com.masahiro.m5_mini_weather_publish.plist`） → `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.masahiro.m5_mini_weather_publish.plist`。
+- Mac を止める: `launchctl bootout gui/$(id -u)/com.masahiro.m5_mini_weather_publish`、確認は `launchctl list | grep m5_mini_weather`（何も出なければ停止）。**`bootout` だけでは再ログインや再起動で読み込み直される**ので、plist を `.plist.disabled` に改名する（§13 の 2026-12-17 の事例）。
 
 ## 12. 困ったとき
 
@@ -346,6 +346,23 @@ Pi と本体の**電源ケーブルが、2本とも外れていた**（ポート
 - Pi は突然電源が切れたが、復帰後の取り込みと push は正常だった。
 - **盲点**: 電池低下の通知は Pi が送るので、**Pi も止まっていると、本体が電池で動いている間は通知が来ない**（今回は復帰後に出た）。気づく手がかりは、公開グラフの更新が止まること。Pi の停止を外から知らせる仕組み（生存確認）は 2026-12-12 に実装した（§6「Pi の生存確認と、公開の失敗の通知」）。
 - ログに更新の行が空いていて失敗の行もないときは、Pi の電源断（§10）を疑う。
+
+### 事例: 2026-12-17 の公開失敗（停止したはずの Mac の自動更新が再び動いていた）
+
+03:07 に Slack へ「公開が2回連続で失敗しています」の通知が来た（直近の記録は `CoreS3が見つからない`）。Pi は動いていた。
+
+| 時刻 | 状態 |
+|---|---|
+| 01:07 | Pi の公開が成功 |
+| 01:18 | Mac の `auto_publish.py` が起動し、終わらずに残った |
+| 02:07〜06:07 | Pi の公開がない（02:07・03:07 の失敗は通知で確認。04:07〜06:07 の理由は未確認） |
+| 07:07 | Mac が CoreS3 の圏外に出た後、Pi が復旧 |
+
+- **原因（推定）**: Mac のプロセスが BLE 接続を占有し、Pi から CoreS3 が見つからなくなった。Mac のログにはこの回の行がないため、接続していたことは直接は確認できていない。
+- **Mac が動いていた理由**: `launchctl bootout` で止めただけで、plist が `~/Library/LaunchAgents` に残っていた。再ログインや再起動で読み込み直される。
+- **Mac のリポジトリ**: 12/14 22:07 の `git pull --rebase` が競合して止まり、以後の commit は push されていなかった。
+- **欠測**: 公開データは後の取り込みで埋まった（本体は SD に記録している）。
+- **対処**: Mac のジョブを止め、plist を `.plist.disabled` に改名。固まったプロセスを終了し、rebase を中止して `main` を `origin/main` に合わせた。
 
 ### 13.2 調べる順番
 
