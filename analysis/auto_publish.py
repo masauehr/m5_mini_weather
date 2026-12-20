@@ -14,6 +14,7 @@ import asyncio
 import fcntl
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,6 +27,8 @@ LOCK = ROOT / "data" / ".auto_publish.lock"
 SVC = "b5dcd81f-8818-4a59-8055-4be29e1ab1ab"
 CTL = "cfb36b51-d385-497f-ad44-3f4b9bf0e9b6"
 LOG = "d6ee814f-18a7-4682-9420-06a34fc0a78a"
+ATTEMPTS = 3      # BLE取り込みを試す最大回数
+RETRY_WAIT = 10   # 再試行までの待ち時間（秒）
 
 
 LAST = []  # 最後に出したログ。失敗の理由として Slack 通知に使う
@@ -66,6 +69,19 @@ async def fetch_days(days):
     return got
 
 
+def fetch_with_retry(days):
+    """接続の一時的な失敗（br-connection-canceled など）は、少し待ってやり直す。
+    最後の回も例外なら、そのまま送出する。CoreS3 が見つからない（None）ときは再試行しない。"""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return asyncio.run(fetch_days(days))
+        except Exception as e:  # noqa: BLE001
+            if attempt == ATTEMPTS:
+                raise
+            log(f"BLE接続を再試行（{attempt}/{ATTEMPTS}回目が失敗）: {type(e).__name__}: {e}")
+            time.sleep(RETRY_WAIT)
+
+
 def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, **kw)
 
@@ -103,7 +119,7 @@ def publish(args):
         days.insert(0, f"{now - timedelta(days=1):%Y%m%d}")
 
     try:
-        got = asyncio.run(fetch_days(days))
+        got = fetch_with_retry(days)
     except Exception as e:  # noqa: BLE001  接続失敗は次回に回す
         log(f"BLE取り込み失敗: {type(e).__name__}: {e}")
         return 1
