@@ -24,6 +24,18 @@ CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析�
         └─ SDカード（1分ごとにCSV保存・転送が切れても欠測しない）
 ```
 
+### 観測装置（ENV III）
+
+センサーは M5Stack の **ENV III ユニット**（温湿度気圧センサユニット Ver.3、型番 U001-C）。CoreS3 の Port A に Grove ケーブルでつなぎ、I2C で読む。
+
+| 要素 | センサーIC・仕組み | 精度（標準 / 最大） | 分解能 |
+|---|---|---|---|
+| 気温 | SHT30（Sensirion）。チップ内蔵の半導体温度センサー | ±0.2℃ / ±0.4℃（0〜65℃） | 0.01℃ |
+| 湿度 | SHT30。ポリマー膜の静電容量式 | ±2%RH（25℃）/ 約±4.5%RH（10〜90%RH） | 0.01%RH |
+| 気圧 | QMP6988（QST）。MEMS 素子＋24ビットA/D、個体ごとの補正係数で補償 | 絶対 ±1 hPa（相対 ±3.9 Pa は最高精度モード時） | 0.06 Pa |
+
+センサーの精度より、本体の熱・日射・設置場所の影響のほうが大きい（屋内で約 +1〜2℃）。諸元・測定モード・気象観測での注意点の詳細は [docs/sensor_specs.md](docs/sensor_specs.md)、精度と実測の比較は [docs/sensor_accuracy.md](docs/sensor_accuracy.md)。
+
 ### 常時取り込み・公開グラフの自動更新（Raspberry Pi Model B）
 
 2026-12-02 から、公開グラフの自動更新は **Raspberry Pi Model B**（ARMv6・Raspberry Pi OS Lite 32bit）が担当する。Mac が手元になくても、1時間ごとに取り込み〜公開まで回る。
@@ -53,6 +65,7 @@ CoreS3 ──(BLE)──▶ Raspberry Pi Model B ──(cron 毎時7分)──�
 | [plan.md](plan.md) | フェーズ別ロードマップ・完了条件 |
 | [docs/hardware.md](docs/hardware.md) | 機材・配線・I2Cアドレス・ライブラリ |
 | [docs/data_format.md](docs/data_format.md) | 測定値・CSV・BLEの仕様 |
+| [docs/sensor_specs.md](docs/sensor_specs.md) | 観測装置 ENV III の諸元（型番・寸法・電源・I2C、SHT30・QMP6988 の測定の仕組み・精度・分解能・応答時間・測定モード、気象観測で使うときの注意、資料による値の違い） |
 | [docs/sensor_accuracy.md](docs/sensor_accuracy.md) | ENV III（SHT30・QMP6988）の精度。メーカー資料・ネット情報の調査結果、自己加熱、実測との対応 |
 | [docs/monitoring.md](docs/monitoring.md) | 見守りと通知の全体像（電池低下・公開の連続失敗・Pi 停止の3種）。healthchecks.io の説明、選んだ理由、通知が来たときの対処 |
 | [docs/portable.md](docs/portable.md) | 移動式（持ち歩き）運用の注意と課題（**将来・参考**。2026-11-30 に試した記録） |

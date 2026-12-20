@@ -15,6 +15,7 @@
 ## ENV III
 
 精度（温度 標準±0.2℃・最大±0.4℃、湿度 標準±2%RH、気圧 絶対±1hPa）と自己加熱の調査は [sensor_accuracy.md](sensor_accuracy.md)。
+諸元の一覧（型番・寸法・電源・測定の仕組み・測定モード・気象観測での注意）は [sensor_specs.md](sensor_specs.md)。
 
 | センサー | 測定 | I2Cアドレス（一般的な値） |
 |---|---|---|
