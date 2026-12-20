@@ -33,9 +33,11 @@
 | I2Cアドレス | SHT30 = 0x44、QMP6988 = 0x70 | SS・M5 |
 | 取り付け | LEGO 互換穴 × 2 | SS・M5 |
 | 付属品 | 本体 × 1、Grove 互換ケーブル（20 cm）× 1 | M5 |
+| 梱包サイズ・総重量 | 138.0 × 93.0 × 9.0 mm、14.8 g | M5 |
+| メーカーが挙げる用途 | 気象観測、穀物の保管環境の監視 | M5 |
 | 動作温度（ユニット） | 0〜60℃ | SS。M5 の現行ページには記載なし。CoreS3 本体は 0〜40℃ とされ、運用範囲はこちらで決まる（[sensor_accuracy.md](sensor_accuracy.md) §4） |
 
-> M5 のページは「測定範囲（−40〜125℃・300〜1100 hPa）はセンサーIC単体の仕様で、組み立て後のユニットの動作範囲ではない」と注記している。
+> M5 のページは「測定範囲（−40〜125℃・300〜1100 hPa）はセンサーIC単体の仕様で、組み立て後のユニットの動作範囲ではない」と注記している。あわせて「標準（typ.）や相対精度の値はデータシートに書かれた条件でのもので、全範囲やユニットとしての値ではない」「湿度の精度は温度と湿度で変わる（データシートの曲線を参照）」とも注記している。電源電圧・消費電流・ユニットの動作温度は、このページに記載がない。
 
 ## 3. 測定性能（要約）
 
@@ -167,7 +169,8 @@
 ## 9. 出典
 
 - 【SS】スイッチサイエンス「M5Stack用温湿度気圧センサユニット Ver.3（ENV Ⅲ）」: <https://www.switch-science.com/products/7254>
-- 【M5】M5Stack Docs「Unit ENV-III」: <https://docs.m5stack.com/en/unit/envIII>
+- 【M5】M5Stack Docs「Unit ENV-III」（製造元の製品ページ。2026-12-21 に確認）: <https://docs.m5stack.com/en/unit/Unit_ENV-III>
+  - 同ページから: 構造（外形）データ <https://github.com/m5stack/M5_Hardware/tree/master/Products/U001-C_Unit_ENV-III/Structures>、Arduino の使い方 <https://docs.m5stack.com/en/arduino/projects/unit/unit_env>、UiFlow2 <https://uiflow-micropython.readthedocs.io/en/latest/unit/env.html>
 - 【SHT】Sensirion「SHT3x-DIS データシート」Version 7（2022年12月）: <https://sensirion.com/file/datasheet_sht3x_digital> 。M5Stack 配布の Version 6（2019年2月）も確認: <https://m5stack.oss-cn-shenzhen.aliyuncs.com/resource/docs/datasheet/unit/SHT3x_Datasheet_digital.pdf>
 - 【QMP】QST「QMP6988 データシート」Rev C（2020年11月、Advanced Information。M5Stack 配布の版）: <https://m5stack.oss-cn-shenzhen.aliyuncs.com/resource/docs/datasheet/unit/enviii/QMP6988%20Datasheet.pdf>
 - 【DG】Sensirion「Design Guide for Humidity and Temperature Sensors」: <https://mouser.com/pdfDocs/sensirion-ht-design-guide.pdf>
