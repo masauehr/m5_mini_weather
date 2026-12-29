@@ -24,6 +24,8 @@ M5Stack CoreS3 + ENV III で気温・湿度・気圧を測り、スマホへ転�
 - マーク: 画面下部の左ボタン（MARK）で「ここから測る」の印を付けて即測定。CSVの `mark` 列に連番、`analysis/segments.py` で区間ごとに集計。位置はCSVに含めず、時刻でスマホの位置ログと結びつける想定。
 - 開発環境: PlatformIO（Arduino + M5Unified）。手順は `firmware/README.md`。初回ビルドはツールチェーン取得で約12分・約5GB。
 
+システム全体の図は、プロジェクトの `README.md` の「構成」（`docs/images/system_flow.png`）にある。
+
 ## フェーズ
 
 | Phase | 内容 | 状態 |

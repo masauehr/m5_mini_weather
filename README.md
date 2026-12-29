@@ -18,6 +18,10 @@ M5Stack **CoreS3** と **ENV III** センサーで作る、ミニ気象観測所
 
 ## 構成
 
+![M5Stack CoreS3 の測定値が Raspberry Pi を通って GitHub Pages に公開され、停止は Slack に通知される流れ](docs/images/system_flow.png)
+
+図は `analysis/make_system_figure.py` で作る。下は基本の流れ。
+
 ```text
 CoreS3 + ENV III ──(BLE)──▶ スマホ ──▶ CSV ──▶ 解析（Python）
         │
